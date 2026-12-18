@@ -1,0 +1,23 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1200,
+      "h": 1108,
+      "title": "Logo pack"
+    },
+    {
+      "file": "Colour.dc.html",
+      "x": 1280,
+      "y": 0,
+      "w": 1200,
+      "h": 818,
+      "title": "Colour and type"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

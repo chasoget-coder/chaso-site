@@ -1,0 +1,6 @@
+{
+  "name": "Chaso",
+  "description": "Independent UK comparisons of zero-nicotine, sugar-free caffeine pouches. Side-by-side strength, ingredients, and cost per 100mg for adults 18+.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

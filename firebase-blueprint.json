@@ -1,0 +1,139 @@
+{
+  "entities": {
+    "Pouch": {
+      "title": "Pouch",
+      "description": "A zero-nicotine, sugar-free caffeine pouch listed in the Chaso UK comparison table.",
+      "type": "object",
+      "properties": {
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "manufacturer": { "type": "string", "maxLength": 100 },
+        "flavour": { "type": "string", "maxLength": 80 },
+        "caffeineMg": { "type": "number", "description": "Caffeine per pouch in mg, or null when TBC." },
+        "pouchCount": { "type": "number", "description": "Number of pouches per tin, or null when TBC." },
+        "tinPrice": { "type": "number", "description": "Retail tin price in GBP, or null when TBC." },
+        "sugarFree": { "type": "boolean" },
+        "ingredients": { "type": "array", "description": "Bounded list of up to 25 ingredient strings." },
+        "manufacturerWarnings": { "type": "string", "maxLength": 600 },
+        "verifiedAt": { "type": "string", "maxLength": 32 },
+        "priceSourceUrl": { "type": "string", "maxLength": 500 },
+        "isAffiliate": { "type": "boolean" },
+        "affiliateUrl": { "type": "string", "maxLength": 500 },
+        "firstHandTested": { "type": "boolean" },
+        "tastingNotes": { "type": "array", "description": "Bounded list of up to 5 factual bullets." },
+        "imageUrl": { "type": "string", "maxLength": 90000, "description": "Hosted URL, relative /images path, or auto-resized WebP/JPEG/PNG thumbnail data URL (<= 90,000 chars)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "brand",
+        "name",
+        "manufacturer",
+        "flavour",
+        "caffeineMg",
+        "pouchCount",
+        "tinPrice",
+        "sugarFree",
+        "ingredients",
+        "manufacturerWarnings",
+        "verifiedAt",
+        "priceSourceUrl",
+        "isAffiliate",
+        "affiliateUrl",
+        "firstHandTested",
+        "tastingNotes",
+        "imageUrl",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Editorial review or guide published in the Chaso Reviews & Guides section.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-zA-Z0-9-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": { "type": "string", "enum": ["First-hand review", "Guide", "Comparison"] },
+        "summary": { "type": "string", "maxLength": 600 },
+        "body": { "type": "string", "maxLength": 30000 },
+        "coverImageUrl": { "type": "string", "maxLength": 2000 },
+        "galleryImages": { "type": "array", "description": "Bounded list of up to 10 image URLs." },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "linkedPouchId": { "type": "string", "maxLength": 128 },
+        "firstHandNotes": { "type": "string", "maxLength": 3000 },
+        "manufacturerSpecsSummary": { "type": "string", "maxLength": 3000 },
+        "publishedAt": { "type": "string", "maxLength": 32 },
+        "verifiedAt": { "type": "string", "maxLength": 32 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "containsAffiliateLinks": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "slug",
+        "title",
+        "category",
+        "summary",
+        "body",
+        "coverImageUrl",
+        "galleryImages",
+        "videoUrl",
+        "linkedPouchId",
+        "firstHandNotes",
+        "manufacturerSpecsSummary",
+        "publishedAt",
+        "verifiedAt",
+        "sourceUrl",
+        "containsAffiliateLinks",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Public brand media URLs (logo, hero visual, editorial banner).",
+      "type": "object",
+      "properties": {
+        "logo": { "type": "string", "maxLength": 2000 },
+        "heroVisual": { "type": "string", "maxLength": 2000 },
+        "editorialBanner": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["logo", "heroVisual", "editorialBanner", "updatedAt", "updatedBy"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted allowlist record granting admin write privileges by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/pouches/{pouchId}": {
+      "schema": { "$ref": "#/entities/Pouch" },
+      "description": "Publicly readable pouch comparison catalogue; admin-only writes."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Publicly readable editorial reviews and guides; admin-only writes."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Publicly readable brand media URLs stored at /siteConfig/media; admin-only writes."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Private admin UID allowlist; no public reads or self-assigned writes."
+    }
+  }
+}

@@ -1,0 +1,310 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'electro872@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNullableBoundNumber(val, minVal, maxVal) {
+      return val == null || (val is number && val >= minVal && val <= maxVal);
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 240));
+    }
+
+    // Validation blueprint: Pouch
+    function isValidPouch(data) {
+      return data.keys().hasAll([
+        'brand',
+        'name',
+        'manufacturer',
+        'flavour',
+        'caffeineMg',
+        'pouchCount',
+        'tinPrice',
+        'sugarFree',
+        'ingredients',
+        'manufacturerWarnings',
+        'verifiedAt',
+        'priceSourceUrl',
+        'isAffiliate',
+        'affiliateUrl',
+        'firstHandTested',
+        'tastingNotes',
+        'imageUrl',
+        'createdAt',
+        'updatedAt',
+        'updatedBy'
+      ])
+      && data.keys().hasOnly([
+        'brand',
+        'name',
+        'manufacturer',
+        'flavour',
+        'caffeineMg',
+        'pouchCount',
+        'tinPrice',
+        'sugarFree',
+        'ingredients',
+        'manufacturerWarnings',
+        'verifiedAt',
+        'priceSourceUrl',
+        'isAffiliate',
+        'affiliateUrl',
+        'firstHandTested',
+        'tastingNotes',
+        'imageUrl',
+        'createdAt',
+        'updatedAt',
+        'updatedBy'
+      ])
+      && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+      && data.manufacturer is string && data.manufacturer.size() <= 100
+      && data.flavour is string && data.flavour.size() <= 80
+      && isNullableBoundNumber(data.caffeineMg, 0, 500)
+      && isNullableBoundNumber(data.pouchCount, 0, 200)
+      && isNullableBoundNumber(data.tinPrice, 0, 500)
+      && data.sugarFree is bool
+      && isValidStringList(data.ingredients, 25)
+      && data.manufacturerWarnings is string && data.manufacturerWarnings.size() <= 600
+      && data.verifiedAt is string && data.verifiedAt.size() <= 32
+      && data.priceSourceUrl is string && data.priceSourceUrl.size() <= 500
+      && data.isAffiliate is bool
+      && data.affiliateUrl is string && data.affiliateUrl.size() <= 500
+      && data.firstHandTested is bool
+      && isValidStringList(data.tastingNotes, 5)
+      && data.imageUrl is string && data.imageUrl.size() <= 90000
+      && (
+        data.imageUrl == ''
+        || data.imageUrl.matches('^(/[^/].*|https?://.+|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+)$')
+      )
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp
+      && data.updatedBy is string && data.updatedBy == request.auth.uid;
+    }
+
+    // Validation blueprint: Review
+    function isValidReview(data) {
+      return data.keys().hasAll([
+        'slug',
+        'title',
+        'category',
+        'summary',
+        'body',
+        'coverImageUrl',
+        'galleryImages',
+        'videoUrl',
+        'linkedPouchId',
+        'firstHandNotes',
+        'manufacturerSpecsSummary',
+        'publishedAt',
+        'verifiedAt',
+        'sourceUrl',
+        'containsAffiliateLinks',
+        'createdAt',
+        'updatedAt',
+        'updatedBy'
+      ])
+      && data.keys().hasOnly([
+        'slug',
+        'title',
+        'category',
+        'summary',
+        'body',
+        'coverImageUrl',
+        'galleryImages',
+        'videoUrl',
+        'linkedPouchId',
+        'firstHandNotes',
+        'manufacturerSpecsSummary',
+        'publishedAt',
+        'verifiedAt',
+        'sourceUrl',
+        'containsAffiliateLinks',
+        'createdAt',
+        'updatedAt',
+        'updatedBy'
+      ])
+      && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 100 && data.slug.matches('^[a-zA-Z0-9-]+$')
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+      && data.category in ['First-hand review', 'Guide', 'Comparison']
+      && data.summary is string && data.summary.size() <= 600
+      && data.body is string && data.body.size() <= 30000
+      && data.coverImageUrl is string && data.coverImageUrl.size() <= 2000
+      && isValidStringList(data.galleryImages, 10)
+      && data.videoUrl is string && data.videoUrl.size() <= 500
+      && data.linkedPouchId is string && data.linkedPouchId.size() <= 128
+      && data.firstHandNotes is string && data.firstHandNotes.size() <= 3000
+      && data.manufacturerSpecsSummary is string && data.manufacturerSpecsSummary.size() <= 3000
+      && data.publishedAt is string && data.publishedAt.size() <= 32
+      && data.verifiedAt is string && data.verifiedAt.size() <= 32
+      && data.sourceUrl is string && data.sourceUrl.size() <= 500
+      && data.containsAffiliateLinks is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp
+      && data.updatedBy is string && data.updatedBy == request.auth.uid;
+    }
+
+    // Validation blueprint: SiteConfig
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll(['logo', 'heroVisual', 'editorialBanner', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['logo', 'heroVisual', 'editorialBanner', 'updatedAt', 'updatedBy'])
+        && data.logo is string && data.logo.size() <= 2000
+        && data.heroVisual is string && data.heroVisual.size() <= 2000
+        && data.editorialBanner is string && data.editorialBanner.size() <= 2000
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy == request.auth.uid;
+    }
+
+    // Validation blueprint: AdminRecord
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['role', 'createdAt'])
+        && data.keys().hasOnly(['role', 'createdAt'])
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // Startup connectivity check (read-only)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Public comparison catalogue; admin-only writes
+    match /pouches/{pouchId} {
+      allow list: if true;
+      allow get: if isValidId(pouchId);
+      allow create: if isSignedIn()
+        && isValidId(pouchId)
+        && isValidPouch(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(pouchId)
+        && isValidPouch(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brand',
+          'name',
+          'manufacturer',
+          'flavour',
+          'caffeineMg',
+          'pouchCount',
+          'tinPrice',
+          'sugarFree',
+          'ingredients',
+          'manufacturerWarnings',
+          'verifiedAt',
+          'priceSourceUrl',
+          'isAffiliate',
+          'affiliateUrl',
+          'firstHandTested',
+          'tastingNotes',
+          'imageUrl',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && isAdmin();
+      allow delete: if isValidId(pouchId) && isAdmin();
+    }
+
+    // Public Reviews & Guides; admin-only writes
+    match /reviews/{reviewId} {
+      allow list: if true;
+      allow get: if isValidId(reviewId);
+      allow create: if isSignedIn()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug',
+          'title',
+          'category',
+          'summary',
+          'body',
+          'coverImageUrl',
+          'galleryImages',
+          'videoUrl',
+          'linkedPouchId',
+          'firstHandNotes',
+          'manufacturerSpecsSummary',
+          'publishedAt',
+          'verifiedAt',
+          'sourceUrl',
+          'containsAffiliateLinks',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && isAdmin();
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // Public site media URLs; admin-only writes
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'media';
+      allow list: if false;
+      allow create, update: if isSignedIn()
+        && isValidId(configId)
+        && configId == 'media'
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    // Private admin UID allowlist
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn()
+        && isValidId(uid)
+        && isValidAdminRecord(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+  }
+}
