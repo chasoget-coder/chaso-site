@@ -1,0 +1,21 @@
+# Chaso (chaso.site)
+
+> Independent UK comparison hub for zero-nicotine, sugar-free caffeine pouches, strictly for adults aged 18 and over.
+
+Chaso compares caffeine pouches available in the UK side by side using factual label specifications: caffeine per pouch (mg), pouch count per tin, tin price (£ GBP), sugar-free status, full ingredient list, manufacturer warnings, and calculated cost per 100mg of caffeine.
+
+## Editorial Policy & Commercial Transparency
+- Formula: `Cost per 100mg = (tinPrice / (pouchCount * caffeineMg)) * 100`.
+- Unverified specifications are labelled `TBC` until confirmed from a physical tin label or official manufacturer page.
+- Affiliate links are clearly labelled `Ad` and may earn Chaso a commission at no extra cost to the reader.
+- Non-affiliate entries carry no commission. A `Chaso reviewed` checkmark means a tin was obtained and tested first-hand; entries without it list specifications only.
+- Chaso does not sell nicotine or caffeine products directly, does not provide medical advice, and does not make health, focus, dental, or performance claims. Reviews describe ingredients, flavour, texture, pouch size, price, and format only.
+
+## Caffeine Safety Notice (UK)
+- Standard label warning: Contains caffeine. Not recommended for children or pregnant women.
+- General upper guides referenced in the UK: 400mg/day from all sources for healthy non-pregnant adults, and 200mg/day max for pregnant or breastfeeding women (upper guides, not targets; individual sensitivity varies).
+
+## Key Pages
+- Home & comparison table: https://chaso.site/
+- Reviews & guides: https://chaso.site/reviews
+- Contact: chasoget@gmail.com

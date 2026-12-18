@@ -3,18 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Chaso — Caffeine pouches, compared plainly (18+ UK)</title>
+    <title>Chaso — UK Caffeine Pouch Comparison (18+)</title>
     <meta
       name="description"
-      content="Independent UK comparisons of zero-nicotine, sugar-free caffeine pouches. Side-by-side strength, ingredients, and cost per 100mg for adults 18+."
+      content="Compare zero-nicotine, sugar-free caffeine pouches sold in the UK. Side-by-side strength, ingredients, and cost per 100mg for adults 18+."
     />
-    <meta property="og:title" content="Chaso — Caffeine pouches, compared plainly" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://chaso.site/" />
+
+    <!-- OpenGraph social card -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Chaso" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:url" content="https://chaso.site/" />
+    <meta property="og:title" content="Chaso — UK Caffeine Pouch Comparison (18+)" />
     <meta
       property="og:description"
-      content="Independent UK comparisons of zero-nicotine, sugar-free caffeine pouches. Side-by-side strength, ingredients, and cost per 100mg for adults 18+."
+      content="Compare zero-nicotine, sugar-free caffeine pouches sold in the UK. Side-by-side strength, ingredients, and cost per 100mg for adults 18+."
     />
-    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://chaso.site/assets/aistudio/image3__1__3ab1d05a.png" />
+
+    <!-- Twitter / X card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Chaso — UK Caffeine Pouch Comparison (18+)" />
+    <meta
+      name="twitter:description"
+      content="Compare zero-nicotine, sugar-free caffeine pouches sold in the UK. Side-by-side strength, ingredients, and cost per 100mg for adults 18+."
+    />
+    <meta name="twitter:image" content="https://chaso.site/assets/aistudio/image3__1__3ab1d05a.png" />
+
     <link rel="icon" type="image/png" href="/assets/aistudio/image3__1__3ab1d05a.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,6 +39,75 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+
+    <!-- Structured data (matches visible site copy) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "Chaso",
+            "url": "https://chaso.site/",
+            "email": "chasoget@gmail.com",
+            "logo": "https://chaso.site/assets/aistudio/image3__1__3ab1d05a.png",
+            "areaServed": "GB"
+          },
+          {
+            "@type": "WebSite",
+            "name": "Chaso",
+            "url": "https://chaso.site/",
+            "inLanguage": "en-GB",
+            "description": "Independent UK comparisons of zero-nicotine, sugar-free caffeine pouches. Side-by-side strength, ingredients, and cost per 100mg for adults 18+."
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What are the UK caffeine guidance limits?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "In the UK, 400mg/day from all sources is referenced as a general upper guide for healthy non-pregnant adults, and 200mg/day max for pregnant or breastfeeding women. These are upper guides rather than targets or guarantees, and individual sensitivity to caffeine varies. Contains caffeine. Not recommended for children or pregnant women."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Who is Chaso intended for?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Chaso is strictly for adults aged 18 and over in the UK. Always check packaging labels for exact caffeine per pouch, count pouches alongside coffee, tea, soft drinks, and chocolate, and speak with a healthcare professional if you are unsure about your caffeine intake."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Chaso sell nicotine or provide medical advice?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Chaso does not sell nicotine or caffeine products directly, and nothing published on this website constitutes medical advice. All reviews describe ingredients, flavour, texture, pouch size, price, and format only."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!-- Restore clean SPA route after GitHub Pages 404.html redirect -->
+    <script>
+      (function (l) {
+        if (l.search[1] === '/') {
+          var decoded = l.search
+            .slice(1)
+            .split('&')
+            .map(function (s) {
+              return s.replace(/~and~/g, '&');
+            })
+            .join('?');
+          window.history.replaceState(null, null, l.pathname.slice(0, -1) + decoded + l.hash);
+        }
+      })(window.location);
+    </script>
   </head>
   <body class="bg-[#EFEAE0] text-[#3B2A20] antialiased selection:bg-[#D4A862]/35 selection:text-[#3B2A20]">
     <div id="root"></div>

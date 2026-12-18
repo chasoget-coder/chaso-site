@@ -196,6 +196,45 @@ export default function App() {
     ? pouches.find((p) => p.id === activeArticle.linkedPouchId)
     : undefined;
 
+  useEffect(() => {
+    const defaultTitle = 'Chaso — UK Caffeine Pouch Comparison (18+)';
+    const defaultDesc =
+      'Compare zero-nicotine, sugar-free caffeine pouches sold in the UK. Side-by-side strength, ingredients, and cost per 100mg for adults 18+.';
+    let title = defaultTitle;
+    let desc = defaultDesc;
+    let canonical = 'https://chaso.site/';
+    let robots = 'index, follow';
+
+    if (route.name === 'reviews') {
+      title = 'Reviews & Guides — Chaso (18+ UK)';
+      desc =
+        'First-hand UK caffeine pouch reviews, label breakdowns, and plain comparison guides for adults 18+.';
+      canonical = 'https://chaso.site/reviews';
+    } else if (route.name === 'review-detail' && activeArticle) {
+      title = `${activeArticle.title} — Chaso`;
+      desc = (activeArticle.summary || defaultDesc).slice(0, 160);
+      canonical = `https://chaso.site/reviews/${encodeURIComponent(activeArticle.slug)}`;
+    } else if (route.name === 'admin') {
+      title = 'Admin — Chaso';
+      canonical = 'https://chaso.site/admin';
+      robots = 'noindex, nofollow';
+    }
+
+    document.title = title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', desc);
+    const robotsEl = document.querySelector('meta[name="robots"]');
+    if (robotsEl) robotsEl.setAttribute('content', robots);
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) canonicalEl.setAttribute('href', canonical);
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute('content', title);
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute('content', desc);
+    const ogUrl = document.querySelector('meta[property="og:url"]');
+    if (ogUrl) ogUrl.setAttribute('content', canonical);
+  }, [route, activeArticle]);
+
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-[#EFEAE0] text-[#3B2A20]">
