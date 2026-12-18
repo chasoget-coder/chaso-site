@@ -116,6 +116,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["role", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Cookieless, PII-free first-party analytics event (visits, clicks, review reads, runtime errors).",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["visit", "click_ad", "click_source", "review_view", "error"] },
+        "day": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "hour": { "type": "integer" },
+        "device": { "type": "string", "enum": ["desktop", "mobile", "tablet"] },
+        "referrer": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 8 },
+        "label": { "type": "string", "maxLength": 160 },
+        "path": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "day", "hour", "device", "referrer", "country", "label", "path", "createdAt"]
     }
   },
   "firestore": {
@@ -134,6 +151,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Private admin UID allowlist; no public reads or self-assigned writes."
+    },
+    "/analyticsEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Append-only cookieless analytics events; admin-only reads, no updates or deletes."
     }
   }
 }

@@ -1,4 +1,5 @@
 import {Component, ErrorInfo, ReactNode} from 'react';
+import {reportRuntimeError} from '../lib/analytics';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -24,6 +25,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Chaso ErrorBoundary caught error:', error, info);
+    reportRuntimeError(`ErrorBoundary: ${error.message || 'Render error'}`);
   }
 
   render() {

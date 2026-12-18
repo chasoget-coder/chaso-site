@@ -6,6 +6,7 @@ import {
   formatGbp,
   PouchEntry,
 } from '../data/pouches';
+import {trackClickThrough} from '../lib/analytics';
 import {formatUkDate, sanitizeExternalUrl} from '../utils/safeUrl';
 import {PouchThumbnailSlot} from './VisualSlots';
 
@@ -89,7 +90,12 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
     if (!safeUrl || safeUrl.includes('#partner-placeholder')) {
       event.preventDefault();
       setPlaceholderNotice(entry);
+      return;
     }
+    trackClickThrough(
+      entry.isAffiliate ? 'click_ad' : 'click_source',
+      `${entry.brand} ${entry.name}`,
+    );
   };
 
   return (
@@ -388,6 +394,12 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
                                     href={safeTargetUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    onClick={() =>
+                                      trackClickThrough(
+                                        'click_source',
+                                        `${entry.brand} ${entry.name}`,
+                                      )
+                                    }
                                     className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-1.5 text-xs font-medium text-[#3B2A20] transition-colors duration-150 hover:bg-[#3B2A20] hover:text-[#EFEAE0] whitespace-nowrap shrink-0"
                                   >
                                     <span>Price source</span>
@@ -622,6 +634,9 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
                       href={safeTargetUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() =>
+                        trackClickThrough('click_source', `${entry.brand} ${entry.name}`)
+                      }
                       className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-4 py-2.5 text-sm font-medium text-[#3B2A20] transition-colors duration-150 hover:bg-[#3B2A20] hover:text-[#EFEAE0]"
                     >
                       <span>Price source</span>

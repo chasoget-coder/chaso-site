@@ -31,6 +31,11 @@ import {
 import {PouchEntry, SEED_POUCHES} from './data/pouches';
 import {ReviewArticle, SEED_REVIEWS} from './data/reviews';
 import {ChasoDataBundle} from './data/store';
+import {
+  installGlobalErrorTracking,
+  trackReviewView,
+  trackSessionVisit,
+} from './lib/analytics';
 import {auth, BOOTSTRAPPED_ADMIN_EMAIL, testFirestoreConnection} from './lib/firebase';
 
 function parsePathname(pathname: string): AppRoute {
@@ -90,8 +95,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const cleanupErrors = installGlobalErrorTracking();
+    trackSessionVisit();
     void testFirestoreConnection();
     void loadLiveContent();
+    return cleanupErrors;
   }, [loadLiveContent]);
 
   useEffect(() => {
@@ -195,6 +203,12 @@ export default function App() {
   const linkedPouch = activeArticle?.linkedPouchId
     ? pouches.find((p) => p.id === activeArticle.linkedPouchId)
     : undefined;
+
+  useEffect(() => {
+    if (route.name === 'review-detail' && route.slug) {
+      trackReviewView(route.slug);
+    }
+  }, [route]);
 
   useEffect(() => {
     const defaultTitle = 'Chaso — UK Caffeine Pouch Comparison (18+)';

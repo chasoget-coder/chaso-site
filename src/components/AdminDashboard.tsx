@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {ChangeEvent, FormEvent, useState} from 'react';
 import {SiteAssetMap} from '../config/assets';
+import {AnalyticsPanel} from './AnalyticsPanel';
 import {FieldLabel} from './FieldHint';
 import {
   calculateCostPer100Mg,
@@ -35,7 +36,7 @@ import {
   slugify,
 } from '../utils/safeUrl';
 
-type AdminTab = 'pouches' | 'reviews' | 'media' | 'backup';
+type AdminTab = 'pouches' | 'reviews' | 'analytics' | 'media' | 'backup';
 
 interface AdminDashboardProps {
   user: User | null;
@@ -560,6 +561,7 @@ export function AdminDashboard({
           [
             {id: 'pouches', label: `Pouches (${pouches.length})`},
             {id: 'reviews', label: `Reviews & Guides (${reviews.length})`},
+            {id: 'analytics', label: 'Analytics'},
             {id: 'media', label: 'Site media'},
             {id: 'backup', label: 'Import / Export'},
           ] as const
@@ -600,6 +602,8 @@ export function AdminDashboard({
           {statusMessage}
         </p>
       )}
+
+      {activeTab === 'analytics' && <AnalyticsPanel />}
 
       {/* TAB 1: POUCHES */}
       {activeTab === 'pouches' && (

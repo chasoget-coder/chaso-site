@@ -42,8 +42,8 @@ const LEGAL_DOCS: Record<LegalDocKey, {title: string; updated: string; sections:
     updated: 'December 2026',
     sections: [
       {
-        heading: 'Privacy-conscious approach',
-        body: 'Chaso does not run third-party advertising pixels, cross-site behavioural trackers, or unnecessary marketing cookies. Any future site analytics will be configured in a privacy-conscious, cookieless or aggregated manner.',
+        heading: 'Cookieless first-party analytics',
+        body: 'Chaso does not run third-party advertising pixels, cross-site behavioural trackers, or marketing cookies. We record basic, privacy-friendly activity without IP addresses or personal details: page visit counts (once per browser tab session), outbound link clicks, review views, device category (desktop/mobile/tablet), referrer domain name, rough country estimated from browser timezone/locale, and runtime error messages.',
       },
       {
         heading: 'Database & admin sign-in',
