@@ -1,4 +1,5 @@
-import {ArrowLeft, ArrowRight, ExternalLink, Play} from 'lucide-react';
+import {ArrowLeft, ArrowRight, ExternalLink, Pin, Play} from 'lucide-react';
+import {useMemo, useState} from 'react';
 import {
   calculateCostPer100Mg,
   calculateTotalCaffeineMg,
@@ -6,6 +7,7 @@ import {
   PouchEntry,
 } from '../data/pouches';
 import {ReviewArticle} from '../data/reviews';
+import {trackClickThrough} from '../lib/analytics';
 import {
   formatUkDate,
   parseVideoEmbed,
@@ -56,13 +58,34 @@ interface ReviewsGridProps {
   isStandalonePage?: boolean;
 }
 
+type ReviewFilterPill = 'all' | 'reviews' | 'guides';
+
+const REVIEW_FILTER_OPTIONS: {id: ReviewFilterPill; label: string}[] = [
+  {id: 'all', label: 'All'},
+  {id: 'reviews', label: 'Reviews'},
+  {id: 'guides', label: 'Guides'},
+];
+
 export function ReviewsGrid({
   reviews,
   onOpenArticle,
   onViewAll,
   isStandalonePage = false,
 }: ReviewsGridProps) {
-  const sorted = [...reviews].sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''));
+  const [filter, setFilter] = useState<ReviewFilterPill>('all');
+
+  const sorted = useMemo(() => {
+    const filtered = reviews.filter((article) => {
+      if (filter === 'reviews') return article.category === 'First-hand review' || article.category === 'Comparison';
+      if (filter === 'guides') return article.category === 'Guide';
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+      if (pinDiff !== 0) return pinDiff;
+      return (b.publishedAt || '').localeCompare(a.publishedAt || '');
+    });
+  }, [reviews, filter]);
 
   return (
     <section
@@ -99,24 +122,62 @@ export function ReviewsGrid({
         )}
       </div>
 
+      {/* Category filter pills */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Filter reviews and guides"
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#3B2A20]/10 bg-[#E5DFD3] p-1"
+        >
+          {REVIEW_FILTER_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setFilter(opt.id)}
+              className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+                filter === opt.id
+                  ? 'bg-[#3B2A20] text-[#EFEAE0]'
+                  : 'text-[#5E564D] hover:bg-[#EFEAE0]/70 hover:text-[#3B2A20]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <span className="font-mono text-xs tabular-nums text-[#5E564D]">
+          {sorted.length} post{sorted.length === 1 ? '' : 's'}
+        </span>
+      </div>
+
       {sorted.length > 0 ? (
-        <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {sorted.map((article) => (
             <article
               key={article.id}
-              className="flex flex-col overflow-hidden rounded-2xl border border-[#3B2A20]/10 bg-[#F6F3EC] transition-colors hover:border-[#3B2A20]/25"
+              className={`flex flex-col overflow-hidden rounded-2xl border bg-[#F6F3EC] transition-colors hover:border-[#3B2A20]/25 ${
+                article.isPinned ? 'border-[#7A5237]/35' : 'border-[#3B2A20]/10'
+              }`}
             >
-              <button
-                type="button"
-                onClick={() => onOpenArticle(article.slug)}
-                className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#7A5237]"
+              <a
+                href={`/reviews/${encodeURIComponent(article.slug)}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpenArticle(article.slug);
+                }}
+                className="block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#7A5237]"
               >
                 <CoverArtwork article={article} />
-              </button>
+              </a>
 
               <div className="flex flex-1 flex-col justify-between p-5">
                 <div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5E564D]">
+                    {article.isPinned && (
+                      <span className="inline-flex items-center gap-1 rounded border border-[#7A5237]/35 bg-[#E5DFD3] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#7A5237]">
+                        <Pin className="h-3 w-3" strokeWidth={1.75} />
+                        <span>Pinned</span>
+                      </span>
+                    )}
                     <span className="font-medium text-[#3B2A20]">{article.category}</span>
                     <span aria-hidden="true">·</span>
                     <span>Verified {formatUkDate(article.verifiedAt || article.publishedAt)}</span>
@@ -131,13 +192,16 @@ export function ReviewsGrid({
                   </div>
 
                   <h3 className="mt-2 text-lg font-semibold leading-snug tracking-[-0.015em] text-[#3B2A20]">
-                    <button
-                      type="button"
-                      onClick={() => onOpenArticle(article.slug)}
+                    <a
+                      href={`/reviews/${encodeURIComponent(article.slug)}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenArticle(article.slug);
+                      }}
                       className="text-left hover:underline underline-offset-4"
                     >
                       {article.title}
-                    </button>
+                    </a>
                   </h3>
 
                   <p className="mt-2 text-sm leading-relaxed text-[#5E564D]">
@@ -149,14 +213,17 @@ export function ReviewsGrid({
                   <span className="text-xs text-[#5E564D]">
                     {article.containsAffiliateLinks ? 'Contains affiliate links' : 'Independent · No commission'}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenArticle(article.slug)}
+                  <a
+                    href={`/reviews/${encodeURIComponent(article.slug)}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenArticle(article.slug);
+                    }}
                     className="inline-flex items-center gap-1 text-xs font-medium text-[#3B2A20] hover:text-[#7A5237] whitespace-nowrap shrink-0"
                   >
                     <span>Read</span>
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  </button>
+                  </a>
                 </div>
               </div>
             </article>
@@ -164,7 +231,16 @@ export function ReviewsGrid({
         </div>
       ) : (
         <div className="mt-8 rounded-2xl border border-[#3B2A20]/10 bg-[#F6F3EC] p-8 text-center">
-          <p className="text-sm text-[#5E564D]">No reviews or guides published yet.</p>
+          <p className="text-sm text-[#5E564D]">No articles match this filter yet.</p>
+          {filter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className="mt-3 rounded-lg bg-[#3B2A20] px-4 py-1.5 text-xs font-medium text-[#EFEAE0] hover:bg-[#4F392C]"
+            >
+              Show all posts
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -174,6 +250,8 @@ export function ReviewsGrid({
 interface ReviewReaderProps {
   article: ReviewArticle;
   linkedPouch?: PouchEntry;
+  comparablePouches?: PouchEntry[];
+  onBackToCompare: () => void;
   onBack: () => void;
   onOpenDisclosure: () => void;
 }
@@ -181,6 +259,8 @@ interface ReviewReaderProps {
 export function ReviewReader({
   article,
   linkedPouch,
+  comparablePouches = [],
+  onBackToCompare,
   onBack,
   onOpenDisclosure,
 }: ReviewReaderProps) {
@@ -192,22 +272,42 @@ export function ReviewReader({
 
   return (
     <article className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-2 text-sm font-medium text-[#5E564D] transition-colors hover:text-[#3B2A20]"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-        <span>Back to Reviews &amp; Guides</span>
-      </button>
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-3">
+        <a
+          href="/#compare"
+          onClick={(e) => {
+            e.preventDefault();
+            onBackToCompare();
+          }}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#3B2A20] transition-colors hover:text-[#7A5237]"
+        >
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
+          <span>Back to Comparison Table</span>
+        </a>
+        <button
+          type="button"
+          onClick={onBack}
+          className="text-xs font-medium text-[#5E564D] underline underline-offset-4 transition-colors hover:text-[#3B2A20]"
+        >
+          All Reviews &amp; Guides
+        </button>
+      </nav>
 
       <header className="mt-6 border-b border-[#3B2A20]/10 pb-6">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#5E564D]">
+          {article.isPinned && (
+            <span className="inline-flex items-center gap-1 rounded border border-[#7A5237]/35 bg-[#E5DFD3] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#7A5237]">
+              <Pin className="h-3 w-3" strokeWidth={1.75} />
+              <span>Pinned</span>
+            </span>
+          )}
           <span className="font-medium text-[#3B2A20]">{article.category}</span>
           <span aria-hidden="true">·</span>
           <span>Published {formatUkDate(article.publishedAt)}</span>
           <span aria-hidden="true">·</span>
-          <span>Last verified on {formatUkDate(article.verifiedAt)}</span>
+          <span className="font-medium text-[#3B2A20]">
+            Last verified: {formatUkDate(article.verifiedAt)}
+          </span>
         </div>
 
         <h1 className="mt-3 text-[clamp(1.85rem,3.5vw,2.65rem)] font-semibold leading-[1.12] tracking-[-0.025em] text-[#3B2A20] text-balance">
@@ -305,6 +405,9 @@ export function ReviewReader({
                       href={sanitizeExternalUrl(linkedPouch.affiliateUrl)!}
                       target="_blank"
                       rel="sponsored noopener noreferrer"
+                      onClick={() =>
+                        trackClickThrough('click_ad', `${linkedPouch.brand} ${linkedPouch.name}`)
+                      }
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B2A20] px-3 py-1.5 text-xs font-medium text-[#EFEAE0] hover:bg-[#4F392C]"
                     >
                       <span>View option</span>
@@ -346,10 +449,20 @@ export function ReviewReader({
             </div>
           </dl>
 
-          <p className="mt-4 border-t border-[#3B2A20]/10 pt-3 text-xs leading-relaxed text-[#5E564D]">
-            <span className="font-medium text-[#3B2A20]">Label warning: </span>
-            {linkedPouch.manufacturerWarnings}
-          </p>
+          <div className="mt-4 space-y-2 border-t border-[#3B2A20]/10 pt-3 text-xs leading-relaxed text-[#5E564D]">
+            <p>
+              <span className="font-medium text-[#3B2A20]">Ingredients: </span>
+              {linkedPouch.ingredients.length > 0
+                ? linkedPouch.ingredients.join(', ')
+                : 'Not specified'}
+              <span aria-hidden="true"> · </span>
+              <span>Last verified: {formatUkDate(linkedPouch.verifiedAt)}</span>
+            </p>
+            <p>
+              <span className="font-medium text-[#3B2A20]">Label warning: </span>
+              {linkedPouch.manufacturerWarnings}
+            </p>
+          </div>
         </aside>
       )}
 
@@ -399,14 +512,98 @@ export function ReviewReader({
         </section>
       </div>
 
+      {/* Comparable Alternatives strip */}
+      {comparablePouches.length > 0 && (
+        <section className="mt-10 rounded-2xl border border-[#3B2A20]/12 bg-[#E5DFD3]/70 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-[#3B2A20]">Compare alternatives</h2>
+              <p className="mt-0.5 text-xs text-[#5E564D]">
+                Side-by-side specifications pulled live from the Chaso comparison table.
+              </p>
+            </div>
+            <a
+              href="/#compare"
+              onClick={(e) => {
+                e.preventDefault();
+                onBackToCompare();
+              }}
+              className="text-xs font-medium text-[#7A5237] underline underline-offset-4 hover:text-[#3B2A20]"
+            >
+              Full table →
+            </a>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {comparablePouches.map((alt) => {
+              const altCost = calculateCostPer100Mg(alt);
+              const altUrl = alt.isAffiliate ? sanitizeExternalUrl(alt.affiliateUrl) : sanitizeExternalUrl(alt.priceSourceUrl);
+              return (
+                <div
+                  key={alt.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#3B2A20]/10 bg-[#F6F3EC] p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[#3B2A20]">
+                      {alt.brand} · {alt.name}
+                    </p>
+                    <p className="mt-0.5 font-mono text-xs tabular-nums text-[#5E564D]">
+                      {alt.caffeineMg !== null ? `${alt.caffeineMg} mg` : 'mg TBC'} · {formatGbp(altCost)} / 100mg
+                    </p>
+                    <p className="mt-1 text-xs text-[#5E564D]">
+                      {alt.isAffiliate ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="rounded border border-[#7A5237]/45 bg-[#EFEAE0] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#7A5237]">
+                            Ad
+                          </span>
+                          <span>Affiliate link</span>
+                        </span>
+                      ) : (
+                        'Independent · No commission'
+                      )}
+                    </p>
+                  </div>
+                  {altUrl && !altUrl.includes('#partner-placeholder') ? (
+                    <a
+                      href={altUrl}
+                      target="_blank"
+                      rel={alt.isAffiliate ? 'sponsored noopener noreferrer' : 'noopener noreferrer'}
+                      onClick={() =>
+                        trackClickThrough(
+                          alt.isAffiliate ? 'click_ad' : 'click_source',
+                          `${alt.brand} ${alt.name}`,
+                        )
+                      }
+                      className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-[#3B2A20]/20 bg-[#EFEAE0] px-2.5 py-1 text-xs font-medium text-[#3B2A20] hover:bg-[#3B2A20] hover:text-[#EFEAE0]"
+                    >
+                      <span>{alt.isAffiliate ? 'View' : 'Source'}</span>
+                      <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onBackToCompare}
+                      className="inline-flex min-h-[34px] shrink-0 items-center rounded-lg border border-[#3B2A20]/20 bg-[#EFEAE0] px-2.5 py-1 text-xs font-medium text-[#3B2A20] hover:bg-[#E5DFD3]"
+                    >
+                      Compare
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Verification & Source Stamp */}
       <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#3B2A20]/10 pt-5 text-xs text-[#5E564D]">
-        <p>Last verified on {formatUkDate(article.verifiedAt)}</p>
+        <p>Last verified: {formatUkDate(article.verifiedAt)}</p>
         {safeSourceUrl && (
           <a
             href={safeSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => trackClickThrough('click_source', article.title)}
             className="inline-flex items-center gap-1.5 font-medium text-[#7A5237] underline underline-offset-4 hover:text-[#3B2A20]"
           >
             <span>Source link</span>

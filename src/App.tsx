@@ -204,6 +204,13 @@ export default function App() {
     ? pouches.find((p) => p.id === activeArticle.linkedPouchId)
     : undefined;
 
+  const comparablePouches = activeArticle?.comparablePouchIds?.length
+    ? activeArticle.comparablePouchIds
+        .map((id) => pouches.find((p) => p.id === id))
+        .filter((p): p is PouchEntry => Boolean(p && p.id !== linkedPouch?.id))
+        .slice(0, 2)
+    : [];
+
   useEffect(() => {
     if (route.name === 'review-detail' && route.slug) {
       trackReviewView(route.slug);
@@ -264,6 +271,8 @@ export default function App() {
 
               <ComparisonSection
                 pouches={pouches}
+                reviews={reviews}
+                onOpenReview={(slug) => navigate(`/reviews/${encodeURIComponent(slug)}`)}
                 onOpenDisclosure={() => setLegalDoc('disclosure')}
               />
 
@@ -293,6 +302,8 @@ export default function App() {
               <ReviewReader
                 article={activeArticle}
                 linkedPouch={linkedPouch}
+                comparablePouches={comparablePouches}
+                onBackToCompare={() => navigate('/', 'compare')}
                 onBack={() => navigate('/reviews')}
                 onOpenDisclosure={() => setLegalDoc('disclosure')}
               />

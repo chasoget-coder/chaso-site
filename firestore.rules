@@ -87,6 +87,7 @@ service cloud.firestore {
         'firstHandTested',
         'tastingNotes',
         'imageUrl',
+        'linkedReviewSlug',
         'createdAt',
         'updatedAt',
         'updatedBy'
@@ -107,11 +108,12 @@ service cloud.firestore {
       && data.affiliateUrl is string && data.affiliateUrl.size() <= 500
       && data.firstHandTested is bool
       && isValidStringList(data.tastingNotes, 5)
-      && data.imageUrl is string && data.imageUrl.size() <= 90000
+      && data.imageUrl is string && data.imageUrl.size() <= 120000
       && (
         data.imageUrl == ''
-        || data.imageUrl.matches('^(/[^/].*|https?://.+|data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+)$')
+        || data.imageUrl.matches('^(/[^/].*|https?://.+|data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+)$')
       )
+      && (!('linkedReviewSlug' in data) || (data.linkedReviewSlug is string && data.linkedReviewSlug.size() <= 100))
       && data.createdAt is timestamp
       && data.updatedAt is timestamp
       && data.updatedBy is string && data.updatedBy == request.auth.uid;
@@ -149,6 +151,8 @@ service cloud.firestore {
         'galleryImages',
         'videoUrl',
         'linkedPouchId',
+        'comparablePouchIds',
+        'isPinned',
         'firstHandNotes',
         'manufacturerSpecsSummary',
         'publishedAt',
@@ -164,10 +168,16 @@ service cloud.firestore {
       && data.category in ['First-hand review', 'Guide', 'Comparison']
       && data.summary is string && data.summary.size() <= 600
       && data.body is string && data.body.size() <= 30000
-      && data.coverImageUrl is string && data.coverImageUrl.size() <= 2000
+      && data.coverImageUrl is string && data.coverImageUrl.size() <= 300000
+      && (
+        data.coverImageUrl == ''
+        || data.coverImageUrl.matches('^(/[^/].*|https?://.+|data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+)$')
+      )
       && isValidStringList(data.galleryImages, 10)
       && data.videoUrl is string && data.videoUrl.size() <= 500
       && data.linkedPouchId is string && data.linkedPouchId.size() <= 128
+      && (!('comparablePouchIds' in data) || isValidStringList(data.comparablePouchIds, 2))
+      && (!('isPinned' in data) || data.isPinned is bool)
       && data.firstHandNotes is string && data.firstHandNotes.size() <= 3000
       && data.manufacturerSpecsSummary is string && data.manufacturerSpecsSummary.size() <= 3000
       && data.publishedAt is string && data.publishedAt.size() <= 32
@@ -183,9 +193,12 @@ service cloud.firestore {
     function isValidSiteConfig(data) {
       return data.keys().hasAll(['logo', 'heroVisual', 'editorialBanner', 'updatedAt', 'updatedBy'])
         && data.keys().hasOnly(['logo', 'heroVisual', 'editorialBanner', 'updatedAt', 'updatedBy'])
-        && data.logo is string && data.logo.size() <= 2000
-        && data.heroVisual is string && data.heroVisual.size() <= 2000
-        && data.editorialBanner is string && data.editorialBanner.size() <= 2000
+        && data.logo is string && data.logo.size() <= 280000
+        && (data.logo == '' || data.logo.matches('^(/[^/].*|https?://.+|data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+)$'))
+        && data.heroVisual is string && data.heroVisual.size() <= 280000
+        && (data.heroVisual == '' || data.heroVisual.matches('^(/[^/].*|https?://.+|data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+)$'))
+        && data.editorialBanner is string && data.editorialBanner.size() <= 280000
+        && (data.editorialBanner == '' || data.editorialBanner.matches('^(/[^/].*|https?://.+|data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+)$'))
         && data.updatedAt is timestamp
         && data.updatedBy is string && data.updatedBy == request.auth.uid;
     }
@@ -202,7 +215,7 @@ service cloud.firestore {
     function isValidAnalyticsEvent(data) {
       return data.keys().hasAll(['type', 'day', 'hour', 'device', 'referrer', 'country', 'label', 'path', 'createdAt'])
         && data.keys().hasOnly(['type', 'day', 'hour', 'device', 'referrer', 'country', 'label', 'path', 'createdAt'])
-        && data.type in ['visit', 'click_ad', 'click_source', 'review_view', 'error']
+        && data.type in ['visit', 'click_ad', 'click_source', 'click_review', 'review_view', 'error']
         && data.day is string && data.day.size() == 10 && data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.hour is int && data.hour >= 0 && data.hour <= 23
         && data.device in ['desktop', 'mobile', 'tablet']
@@ -252,6 +265,7 @@ service cloud.firestore {
           'firstHandTested',
           'tastingNotes',
           'imageUrl',
+          'linkedReviewSlug',
           'updatedAt',
           'updatedBy'
         ])
@@ -284,6 +298,8 @@ service cloud.firestore {
           'galleryImages',
           'videoUrl',
           'linkedPouchId',
+          'comparablePouchIds',
+          'isPinned',
           'firstHandNotes',
           'manufacturerSpecsSummary',
           'publishedAt',

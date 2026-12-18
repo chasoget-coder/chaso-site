@@ -78,6 +78,8 @@ function sanitizePouch(raw: unknown): PouchEntry | null {
     firstHandTested: Boolean(obj.firstHandTested),
     tastingNotes,
     imageUrl: safeImage,
+    linkedReviewSlug:
+      typeof obj.linkedReviewSlug === 'string' ? obj.linkedReviewSlug.trim() : '',
   };
 }
 
@@ -111,6 +113,13 @@ function sanitizeReview(raw: unknown): ReviewArticle | null {
     galleryImages,
     videoUrl: sanitizeExternalUrl(typeof obj.videoUrl === 'string' ? obj.videoUrl : '') ?? '',
     linkedPouchId: typeof obj.linkedPouchId === 'string' ? obj.linkedPouchId.trim() : '',
+    comparablePouchIds: Array.isArray(obj.comparablePouchIds)
+      ? obj.comparablePouchIds
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .map((x) => x.trim())
+          .slice(0, 2)
+      : [],
+    isPinned: Boolean(obj.isPinned),
     firstHandNotes: typeof obj.firstHandNotes === 'string' ? obj.firstHandNotes.trim() : '',
     manufacturerSpecsSummary:
       typeof obj.manufacturerSpecsSummary === 'string' ? obj.manufacturerSpecsSummary.trim() : '',

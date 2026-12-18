@@ -26,7 +26,13 @@ import {
 } from 'firebase/firestore';
 import {auth, BOOTSTRAPPED_ADMIN_EMAIL, db, handleFirestoreError, OperationType} from './firebase';
 
-export type AnalyticsEventType = 'visit' | 'click_ad' | 'click_source' | 'review_view' | 'error';
+export type AnalyticsEventType =
+  | 'visit'
+  | 'click_ad'
+  | 'click_source'
+  | 'click_review'
+  | 'review_view'
+  | 'error';
 export type DeviceCategory = 'desktop' | 'mobile' | 'tablet';
 
 export interface AnalyticsEventRecord {
@@ -201,7 +207,10 @@ export function trackSessionVisit(): void {
   void writeAnalyticsEvent('visit', path);
 }
 
-export function trackClickThrough(kind: 'click_ad' | 'click_source', label: string): void {
+export function trackClickThrough(
+  kind: 'click_ad' | 'click_source' | 'click_review',
+  label: string,
+): void {
   void writeAnalyticsEvent(kind, label);
 }
 
@@ -276,7 +285,7 @@ export async function fetchAnalyticsEvents(maxEvents = 1000): Promise<AnalyticsE
       const ts = d.createdAt instanceof Timestamp ? d.createdAt.toMillis() : Date.now();
       return {
         id: docSnap.id,
-        type: (['visit', 'click_ad', 'click_source', 'review_view', 'error'].includes(d.type)
+        type: (['visit', 'click_ad', 'click_source', 'click_review', 'review_view', 'error'].includes(d.type)
           ? d.type
           : 'visit') as AnalyticsEventType,
         day: typeof d.day === 'string' ? d.day : new Date(ts).toISOString().slice(0, 10),
@@ -304,4 +313,151 @@ export function formatCountryLabel(code: string): string {
   } catch {
     return code.toUpperCase();
   }
+}
+
+const WEEKDAY_NAMES_UTC = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function extractSlugForCsv(path: string): string {
+  if (!path || !path.startsWith('/reviews/')) return '';
+  const raw = path.slice('/reviews/'.length).replace(/\/+$/, '').split('?')[0];
+  if (!raw) return '';
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function csvCell(raw: string | number | boolean | null | undefined): string {
+  const str = raw === null || raw === undefined ? '' : String(raw);
+  // Guard against spreadsheet formula injection when opened in Excel/Sheets
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+function triggerCsvDownload(filename: string, lines: string[]): void {
+  if (typeof window === 'undefined') return;
+  const content = `\uFEFF${lines.join('\r\n')}\r\n`;
+  const blob = new Blob([content], {type: 'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadAnalyticsEventsCsv(
+  events: AnalyticsEventRecord[],
+  filename = `chaso-analytics-${new Date().toISOString().slice(0, 10)}.csv`,
+): void {
+  const header = [
+    'timestamp_utc',
+    'day_utc',
+    'hour_utc',
+    'weekday_utc',
+    'event_type',
+    'path',
+    'review_slug',
+    'label',
+    'referrer',
+    'device',
+    'country_code',
+    'country_name',
+  ].join(',');
+
+  const rows = events.map((ev) => {
+    const dt = new Date(ev.createdAtMs);
+    const iso = Number.isNaN(dt.getTime()) ? '' : dt.toISOString();
+    const dayDate = new Date(`${ev.day}T00:00:00Z`);
+    const weekday = Number.isNaN(dayDate.getTime()) ? '' : WEEKDAY_NAMES_UTC[dayDate.getUTCDay()];
+    const slug =
+      ev.type === 'review_view' || ev.type === 'click_review'
+        ? ev.label || extractSlugForCsv(ev.path)
+        : extractSlugForCsv(ev.path);
+    return [
+      iso,
+      ev.day,
+      ev.hour,
+      weekday,
+      ev.type,
+      ev.path,
+      slug,
+      ev.label,
+      ev.referrer,
+      ev.device,
+      ev.country,
+      formatCountryLabel(ev.country),
+    ]
+      .map(csvCell)
+      .join(',');
+  });
+
+  triggerCsvDownload(filename, [header, ...rows]);
+}
+
+export interface ArticleAnalyticsCsvRow {
+  slug: string;
+  title: string;
+  category: string;
+  isPinned: boolean;
+  viewsCount: number;
+  fromTableCount: number;
+  outboundCount: number;
+  adClicksCount: number;
+  sourceClicksCount: number;
+  peakDay: string | null;
+  peakDayCount: number;
+}
+
+export function downloadArticleSummaryCsv(
+  rows: ArticleAnalyticsCsvRow[],
+  windowDays: number,
+  filename = `chaso-article-analytics-${windowDays}d-${new Date().toISOString().slice(0, 10)}.csv`,
+): void {
+  const header = [
+    'slug',
+    'title',
+    'category',
+    'is_pinned',
+    'window_days',
+    'views',
+    'from_comparison_table',
+    'outbound_clicks',
+    'ad_clicks',
+    'source_clicks',
+    'ctr_percent',
+    'peak_day_utc',
+    'peak_day_views',
+  ].join(',');
+
+  const csvRows = rows.map((row) => {
+    const ctr =
+      row.viewsCount > 0 ? Math.round((row.outboundCount / row.viewsCount) * 1000) / 10 : 0;
+    return [
+      row.slug,
+      row.title,
+      row.category,
+      row.isPinned ? 'true' : 'false',
+      windowDays,
+      row.viewsCount,
+      row.fromTableCount,
+      row.outboundCount,
+      row.adClicksCount,
+      row.sourceClicksCount,
+      ctr,
+      row.peakDay ?? '',
+      row.peakDayCount,
+    ]
+      .map(csvCell)
+      .join(',');
+  });
+
+  triggerCsvDownload(filename, [header, ...csvRows]);
 }

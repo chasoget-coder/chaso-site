@@ -31,24 +31,32 @@ function clip(val: string, max: number): string {
   return val.trim().slice(0, max);
 }
 
-function normalizeImageForFirestore(raw?: string): string {
-  const safe = sanitizeImageSrc(raw);
-  // Keep article/banner images as lightweight hosted URLs or /images paths.
-  if (safe.startsWith('data:') || safe.length > 2000) {
-    return '';
-  }
-  return safe;
-}
+const SAFE_RASTER_DATA_RE = /^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/i;
 
-const SAFE_POUCH_THUMB_DATA_RE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/i;
-
-function normalizePouchThumbnailForFirestore(raw?: string): string {
+function normalizeBoundedImageForFirestore(raw: string | undefined, maxDataChars: number): string {
   const safe = sanitizeImageSrc(raw);
   if (!safe) return '';
   if (safe.startsWith('data:')) {
-    return safe.length <= 90000 && SAFE_POUCH_THUMB_DATA_RE.test(safe) ? safe : '';
+    return safe.length <= maxDataChars && SAFE_RASTER_DATA_RE.test(safe) ? safe : '';
   }
   return safe.length <= 2000 ? safe : '';
+}
+
+function normalizeImageForFirestore(raw?: string): string {
+  // Gallery images remain hosted URLs or /images paths so multi-photo articles stay lightweight.
+  return normalizeBoundedImageForFirestore(raw, 0);
+}
+
+function normalizePouchThumbnailForFirestore(raw?: string): string {
+  return normalizeBoundedImageForFirestore(raw, 120000);
+}
+
+function normalizeCoverImageForFirestore(raw?: string): string {
+  return normalizeBoundedImageForFirestore(raw, 300000);
+}
+
+function normalizeSiteMediaForFirestore(raw?: string): string {
+  return normalizeBoundedImageForFirestore(raw, 280000);
 }
 
 function normalizeStringList(list: string[], maxItems: number, maxLen = 240): string[] {
@@ -85,6 +93,7 @@ export async function fetchAllPouches(): Promise<PouchEntry[]> {
         firstHandTested: Boolean(d.firstHandTested),
         tastingNotes: Array.isArray(d.tastingNotes) ? d.tastingNotes : [],
         imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : '',
+        linkedReviewSlug: typeof d.linkedReviewSlug === 'string' ? d.linkedReviewSlug : '',
       };
     });
   } catch (error) {
@@ -113,6 +122,10 @@ export async function fetchAllReviews(): Promise<ReviewArticle[]> {
         galleryImages: Array.isArray(d.galleryImages) ? d.galleryImages : [],
         videoUrl: typeof d.videoUrl === 'string' ? d.videoUrl : '',
         linkedPouchId: typeof d.linkedPouchId === 'string' ? d.linkedPouchId : '',
+        comparablePouchIds: Array.isArray(d.comparablePouchIds)
+          ? d.comparablePouchIds.filter((x): x is string => typeof x === 'string').slice(0, 2)
+          : [],
+        isPinned: Boolean(d.isPinned),
         firstHandNotes: typeof d.firstHandNotes === 'string' ? d.firstHandNotes : '',
         manufacturerSpecsSummary:
           typeof d.manufacturerSpecsSummary === 'string' ? d.manufacturerSpecsSummary : '',
@@ -176,6 +189,7 @@ function buildPouchPayload(entry: PouchEntry, uid: string, createdAt: Timestamp 
     firstHandTested: Boolean(entry.firstHandTested),
     tastingNotes: normalizeStringList(entry.tastingNotes, 5),
     imageUrl: normalizePouchThumbnailForFirestore(entry.imageUrl),
+    linkedReviewSlug: clip(entry.linkedReviewSlug || '', 100),
     createdAt,
     updatedAt: serverTimestamp(),
     updatedBy: uid,
@@ -194,10 +208,12 @@ function buildReviewPayload(article: ReviewArticle, uid: string, createdAt: Time
     category: VALID_CATEGORIES.includes(article.category) ? article.category : 'First-hand review',
     summary: clip(article.summary || '', 600),
     body: article.body.slice(0, 30000),
-    coverImageUrl: normalizeImageForFirestore(article.coverImageUrl),
+    coverImageUrl: normalizeCoverImageForFirestore(article.coverImageUrl),
     galleryImages: safeGallery,
     videoUrl: clip(sanitizeExternalUrl(article.videoUrl) ?? '', 500),
     linkedPouchId: clip(article.linkedPouchId || '', 128),
+    comparablePouchIds: normalizeStringList(article.comparablePouchIds ?? [], 2, 128),
+    isPinned: Boolean(article.isPinned),
     firstHandNotes: clip(article.firstHandNotes || '', 3000),
     manufacturerSpecsSummary: clip(article.manufacturerSpecsSummary || '', 3000),
     publishedAt: clip(article.publishedAt || '', 32),
@@ -270,9 +286,9 @@ export async function saveSiteMediaToFirestore(media: {
   const path = 'siteConfig/media';
   try {
     await setDoc(doc(db, 'siteConfig', 'media'), {
-      logo: normalizeImageForFirestore(media.logo),
-      heroVisual: normalizeImageForFirestore(media.heroVisual),
-      editorialBanner: normalizeImageForFirestore(media.editorialBanner),
+      logo: normalizeSiteMediaForFirestore(media.logo),
+      heroVisual: normalizeSiteMediaForFirestore(media.heroVisual),
+      editorialBanner: normalizeSiteMediaForFirestore(media.editorialBanner),
       updatedAt: serverTimestamp(),
       updatedBy: uid,
     });

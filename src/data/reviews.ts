@@ -18,6 +18,8 @@ export interface ReviewArticle {
   galleryImages: string[];
   videoUrl?: string;
   linkedPouchId?: string;
+  comparablePouchIds?: string[];
+  isPinned?: boolean;
   firstHandNotes: string;
   manufacturerSpecsSummary: string;
   publishedAt: string;
@@ -50,6 +52,8 @@ Flavour profile, sweetness, pouch texture, pouch size, tin fit, retail price in 
     galleryImages: [],
     videoUrl: '',
     linkedPouchId: 'its-cola',
+    comparablePouchIds: ['cafero-vanilla-latte'],
+    isPinned: false,
     firstHandNotes:
       'Independent non-commission entries. Update this section in /admin with first-hand flavour, sweetness, and pouch texture observations.',
     manufacturerSpecsSummary:
@@ -84,6 +88,8 @@ Lower cost per 100mg only describes price arithmetic—it is not a reason to cho
     galleryImages: [],
     videoUrl: '',
     linkedPouchId: 'cafero-vanilla-latte',
+    comparablePouchIds: ['its-cola'],
+    isPinned: true,
     firstHandNotes:
       'Arithmetic guide prepared independently by Chaso using illustrative GBP pricing examples. No samples or brand input used.',
     manufacturerSpecsSummary:

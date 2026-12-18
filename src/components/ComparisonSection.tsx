@@ -6,15 +6,18 @@ import {
   formatGbp,
   PouchEntry,
 } from '../data/pouches';
+import {ReviewArticle} from '../data/reviews';
 import {trackClickThrough} from '../lib/analytics';
 import {formatUkDate, sanitizeExternalUrl} from '../utils/safeUrl';
 import {PouchThumbnailSlot} from './VisualSlots';
 
-type FilterMode = 'all' | 'low-mod' | 'high' | 'extras' | 'independent';
+type FilterMode = 'all' | 'low-mod' | 'high' | 'extras' | 'reviewed';
 type SortMode = 'cost-asc' | 'mg-asc' | 'mg-desc' | 'price-asc';
 
 interface ComparisonSectionProps {
   pouches: PouchEntry[];
+  reviews: ReviewArticle[];
+  onOpenReview: (slug: string) => void;
   onOpenDisclosure: () => void;
 }
 
@@ -23,7 +26,7 @@ const FILTER_OPTIONS: {id: FilterMode; label: string}[] = [
   {id: 'low-mod', label: '50mg or less'},
   {id: 'high', label: '70mg+'},
   {id: 'extras', label: 'With added ingredients'},
-  {id: 'independent', label: 'Chaso reviewed'},
+  {id: 'reviewed', label: 'Reviewed'},
 ];
 
 function hasAddedIngredients(entry: PouchEntry): boolean {
@@ -34,27 +37,52 @@ function hasAddedIngredients(entry: PouchEntry): boolean {
   });
 }
 
-export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSectionProps) {
+export function ComparisonSection({
+  pouches,
+  reviews,
+  onOpenReview,
+  onOpenDisclosure,
+}: ComparisonSectionProps) {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [sortBy, setSortBy] = useState<SortMode>('cost-asc');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [placeholderNotice, setPlaceholderNotice] = useState<PouchEntry | null>(null);
 
+  const reviewBySlug = useMemo(() => {
+    const map = new Map<string, ReviewArticle>();
+    for (const r of reviews) map.set(r.slug, r);
+    return map;
+  }, [reviews]);
+
+  const reviewByPouchId = useMemo(() => {
+    const map = new Map<string, ReviewArticle>();
+    for (const r of reviews) {
+      if (r.linkedPouchId && !map.has(r.linkedPouchId)) map.set(r.linkedPouchId, r);
+    }
+    return map;
+  }, [reviews]);
+
   const enriched = useMemo(() => {
-    return pouches.map((item) => ({
-      ...item,
-      totalCaffeineMg: calculateTotalCaffeineMg(item),
-      costPer100Mg: calculateCostPer100Mg(item),
-      hasExtras: hasAddedIngredients(item),
-    }));
-  }, [pouches]);
+    return pouches.map((item) => {
+      const linkedReview =
+        (item.linkedReviewSlug ? reviewBySlug.get(item.linkedReviewSlug) : undefined) ??
+        reviewByPouchId.get(item.id);
+      return {
+        ...item,
+        totalCaffeineMg: calculateTotalCaffeineMg(item),
+        costPer100Mg: calculateCostPer100Mg(item),
+        hasExtras: hasAddedIngredients(item),
+        linkedReview,
+      };
+    });
+  }, [pouches, reviewBySlug, reviewByPouchId]);
 
   const filteredAndSorted = useMemo(() => {
     const filtered = enriched.filter((item) => {
       if (filter === 'low-mod') return item.caffeineMg !== null && item.caffeineMg <= 50;
       if (filter === 'high') return item.caffeineMg !== null && item.caffeineMg >= 70;
       if (filter === 'extras') return item.hasExtras;
-      if (filter === 'independent') return item.firstHandTested;
+      if (filter === 'reviewed') return item.firstHandTested || Boolean(item.linkedReview);
       return true;
     });
 
@@ -126,7 +154,7 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
             Ad
           </span>{' '}
           may earn Chaso a commission at no extra cost to you. Rows marked{' '}
-          <span className="font-medium">No commission</span> are listed without affiliate payment. A checkmark under <span className="font-medium">Chaso reviewed</span> means we tested a tin first-hand.
+          <span className="font-medium">Independent · No commission</span> are listed without affiliate payment. A checkmark under <span className="font-medium">Chaso reviewed</span> means we tested a tin first-hand.
         </p>
         <button
           type="button"
@@ -278,19 +306,37 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
                                 <span aria-hidden="true"> · </span>
                                 Verified {formatUkDate(entry.verifiedAt)}
                               </p>
-                              <button
-                                type="button"
-                                onClick={() => setExpandedId(isExpanded ? null : entry.id)}
-                                aria-expanded={isExpanded}
-                                className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-[#7A5237] transition-colors duration-150 hover:text-[#3B2A20]"
-                              >
-                                <span>{isExpanded ? 'Hide label & tasting notes' : 'Label & tasting notes'}</span>
-                                {isExpanded ? (
-                                  <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
-                                ) : (
-                                  <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedId(isExpanded ? null : entry.id)}
+                                  aria-expanded={isExpanded}
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-[#7A5237] transition-colors duration-150 hover:text-[#3B2A20]"
+                                >
+                                  <span>{isExpanded ? 'Hide label & tasting notes' : 'Label & tasting notes'}</span>
+                                  {isExpanded ? (
+                                    <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                  ) : (
+                                    <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                  )}
+                                </button>
+                                {entry.linkedReview && (
+                                  <a
+                                    href={`/reviews/${encodeURIComponent(entry.linkedReview.slug)}`}
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      trackClickThrough(
+                                        'click_review',
+                                        `${entry.brand} ${entry.name} → ${entry.linkedReview!.slug}`,
+                                      );
+                                      onOpenReview(entry.linkedReview!.slug);
+                                    }}
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-[#3B2A20] underline decoration-[#3B2A20]/25 underline-offset-4 transition-colors duration-150 hover:text-[#7A5237] hover:decoration-[#7A5237]"
+                                  >
+                                    <span>Read review →</span>
+                                  </a>
                                 )}
-                              </button>
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -385,11 +431,9 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
                             ) : (
                               <>
                                 <span className="text-xs font-medium text-[#5E564D] whitespace-nowrap">
-                                  {entry.firstHandTested
-                                    ? 'Independent review · No commission'
-                                    : 'No commission'}
+                                  Independent · No commission
                                 </span>
-                                {safeTargetUrl ? (
+                                {safeTargetUrl && (
                                   <a
                                     href={safeTargetUrl}
                                     target="_blank"
@@ -405,14 +449,6 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
                                     <span>Price source</span>
                                     <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                                   </a>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => setExpandedId(isExpanded ? null : entry.id)}
-                                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-1.5 text-xs font-medium text-[#3B2A20] transition-colors duration-150 hover:bg-[#E5DFD3] whitespace-nowrap shrink-0"
-                                  >
-                                    <span>{isExpanded ? 'Hide notes' : 'Read notes'}</span>
-                                  </button>
                                 )}
                               </>
                             )}
@@ -513,11 +549,7 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
                               <span>Affiliate link</span>
                             </span>
                           ) : (
-                            <span>
-                              {entry.firstHandTested
-                                ? 'Independent review · No commission'
-                                : 'No commission'}
-                            </span>
+                            <span>Independent · No commission</span>
                           )}
                           {entry.firstHandTested ? (
                             <span className="inline-flex items-center gap-1 text-[#3B2A20]">
@@ -575,19 +607,37 @@ export function ComparisonSection({pouches, onOpenDisclosure}: ComparisonSection
                       </p>
                       <p>Verified {formatUkDate(entry.verifiedAt)}</p>
 
-                      <button
-                        type="button"
-                        onClick={() => setExpandedId(isExpanded ? null : entry.id)}
-                        aria-expanded={isExpanded}
-                        className="inline-flex items-center gap-1 font-medium text-[#7A5237]"
-                      >
-                        <span>{isExpanded ? 'Hide label & tasting notes' : 'Show label & tasting notes'}</span>
-                        {isExpanded ? (
-                          <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : entry.id)}
+                          aria-expanded={isExpanded}
+                          className="inline-flex items-center gap-1 font-medium text-[#7A5237]"
+                        >
+                          <span>{isExpanded ? 'Hide label & tasting notes' : 'Show label & tasting notes'}</span>
+                          {isExpanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          )}
+                        </button>
+                        {entry.linkedReview && (
+                          <a
+                            href={`/reviews/${encodeURIComponent(entry.linkedReview.slug)}`}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              trackClickThrough(
+                                'click_review',
+                                `${entry.brand} ${entry.name} → ${entry.linkedReview!.slug}`,
+                              );
+                              onOpenReview(entry.linkedReview!.slug);
+                            }}
+                            className="font-medium text-[#3B2A20] underline decoration-[#3B2A20]/25 underline-offset-4 hover:text-[#7A5237]"
+                          >
+                            Read review →
+                          </a>
                         )}
-                      </button>
+                      </div>
 
                       {isExpanded && (
                         <div className="space-y-2 rounded-xl border border-[#3B2A20]/10 bg-[#EFEAE0] p-3">

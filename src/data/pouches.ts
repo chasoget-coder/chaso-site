@@ -25,6 +25,7 @@ export interface PouchEntry {
   firstHandTested: boolean;
   tastingNotes: string[];
   imageUrl?: string;
+  linkedReviewSlug?: string;
 }
 
 export function calculateTotalCaffeineMg(
@@ -86,6 +87,7 @@ export const SEED_POUCHES: PouchEntry[] = [
       'Specs, tin price, and exact ingredient list marked TBC — update live in /admin.',
     ],
     imageUrl: '',
+    linkedReviewSlug: 'how-cost-per-100mg-works',
   },
   {
     id: 'its-cola',
@@ -108,5 +110,6 @@ export const SEED_POUCHES: PouchEntry[] = [
       'Manufactured by Tough Code Ltd. Specs, tin price, and ingredient list marked TBC — update live in /admin.',
     ],
     imageUrl: '',
+    linkedReviewSlug: 'cafero-vanilla-latte-and-its-cola-notes',
   },
 ];

@@ -1,9 +1,11 @@
 import {signInWithPopup, signOut, User} from 'firebase/auth';
 import {
   ArrowLeft,
+  BarChart2,
   Database,
   Download,
   LogOut,
+  Pin,
   Plus,
   RotateCcw,
   Trash2,
@@ -13,6 +15,7 @@ import {ChangeEvent, FormEvent, useState} from 'react';
 import {SiteAssetMap} from '../config/assets';
 import {AnalyticsPanel} from './AnalyticsPanel';
 import {FieldLabel} from './FieldHint';
+import {ImageUploadField} from './ImageUploadField';
 import {
   calculateCostPer100Mg,
   calculateTotalCaffeineMg,
@@ -28,9 +31,10 @@ import {
 } from '../data/store';
 import {auth, BOOTSTRAPPED_ADMIN_EMAIL, googleProvider} from '../lib/firebase';
 import {
+  MAX_COVER_DATA_URL_CHARS,
+  MAX_SITE_MEDIA_DATA_URL_CHARS,
   MAX_THUMBNAIL_DATA_URL_CHARS,
   parseVideoEmbed,
-  resizeThumbnailFileToDataUrl,
   sanitizeExternalUrl,
   sanitizeImageSrc,
   slugify,
@@ -80,6 +84,7 @@ function createBlankPouch(): PouchEntry {
     firstHandTested: true,
     tastingNotes: [],
     imageUrl: '',
+    linkedReviewSlug: '',
   };
 }
 
@@ -96,6 +101,8 @@ function createBlankReview(): ReviewArticle {
     galleryImages: [],
     videoUrl: '',
     linkedPouchId: '',
+    comparablePouchIds: [],
+    isPinned: false,
     firstHandNotes: '',
     manufacturerSpecsSummary: '',
     publishedAt: today,
@@ -135,6 +142,7 @@ export function AdminDashboard({
   onExitAdmin,
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('pouches');
+  const [selectedAnalyticsSlug, setSelectedAnalyticsSlug] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -144,8 +152,6 @@ export function AdminDashboard({
   const [editingPouch, setEditingPouch] = useState<PouchEntry | null>(null);
   const [ingredientsText, setIngredientsText] = useState('');
   const [tastingNotesText, setTastingNotesText] = useState('');
-  const [thumbnailBusy, setThumbnailBusy] = useState(false);
-  const [thumbnailNote, setThumbnailNote] = useState<string | null>(null);
 
   // Review form state
   const [editingReview, setEditingReview] = useState<ReviewArticle | null>(null);
@@ -176,31 +182,10 @@ export function AdminDashboard({
   const handleOpenPouchForm = (entry?: PouchEntry) => {
     setErrorMessage(null);
     setStatusMessage(null);
-    setThumbnailNote(null);
-    const draft = entry ? {...entry} : createBlankPouch();
+    const draft = entry ? {...entry, linkedReviewSlug: entry.linkedReviewSlug ?? ''} : createBlankPouch();
     setEditingPouch(draft);
     setIngredientsText(draft.ingredients.join(', '));
     setTastingNotesText(draft.tastingNotes.join('\n'));
-  };
-
-  const handleThumbnailUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !editingPouch) return;
-    setThumbnailBusy(true);
-    setErrorMessage(null);
-    setThumbnailNote(null);
-    try {
-      const {dataUrl, approxKb} = await resizeThumbnailFileToDataUrl(file);
-      setEditingPouch((prev) => (prev ? {...prev, imageUrl: dataUrl} : prev));
-      setThumbnailNote(`Ready (~${approxKb} KB). Click "Publish pouch live" to save.`);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Could not process that thumbnail image.',
-      );
-    } finally {
-      setThumbnailBusy(false);
-    }
   };
 
   const handleSubmitPouch = async (e: FormEvent) => {
@@ -255,6 +240,7 @@ export function AdminDashboard({
       priceSourceUrl: safePriceSource,
       affiliateUrl: safeAffiliate,
       imageUrl: safeImage,
+      linkedReviewSlug: editingPouch.linkedReviewSlug?.trim() || '',
       manufacturerWarnings: editingPouch.manufacturerWarnings.trim() || DEFAULT_WARNINGS,
     };
 
@@ -288,7 +274,13 @@ export function AdminDashboard({
   const handleOpenReviewForm = (article?: ReviewArticle) => {
     setErrorMessage(null);
     setStatusMessage(null);
-    const draft = article ? {...article} : createBlankReview();
+    const draft = article
+      ? {
+          ...article,
+          comparablePouchIds: (article.comparablePouchIds ?? []).slice(0, 2),
+          isPinned: Boolean(article.isPinned),
+        }
+      : createBlankReview();
     setEditingReview(draft);
     setGalleryUrlsText(draft.galleryImages.join('\n'));
   };
@@ -314,20 +306,33 @@ export function AdminDashboard({
       return;
     }
 
+    if (safeCover.startsWith('data:') && safeCover.length > MAX_COVER_DATA_URL_CHARS + 10000) {
+      setErrorMessage(
+        'That cover image is too large. Please re-upload a smaller PNG, JPG, or WebP or paste a hosted URL.',
+      );
+      return;
+    }
+
     const slug = editingReview.slug.trim() ? slugify(editingReview.slug) : slugify(editingReview.title);
+    const cleanedComparable = (editingReview.comparablePouchIds ?? [])
+      .filter((id) => id && id !== editingReview.linkedPouchId)
+      .slice(0, 2);
 
     const cleaned: ReviewArticle = {
       ...editingReview,
       slug: slug || `review-${Date.now()}`,
       title: editingReview.title.trim(),
       summary: editingReview.summary.trim(),
-      coverImageUrl: safeCover.startsWith('data:') ? '' : safeCover,
+      coverImageUrl: safeCover,
       galleryImages: galleryUrlsText
         .split(/\r?\n/)
         .map((line) => sanitizeImageSrc(line.trim()))
         .filter((u) => u && !u.startsWith('data:'))
         .slice(0, 10),
       videoUrl: safeVideo,
+      linkedPouchId: editingReview.linkedPouchId?.trim() || '',
+      comparablePouchIds: cleanedComparable,
+      isPinned: Boolean(editingReview.isPinned),
       sourceUrl: safeSource,
       firstHandNotes: editingReview.firstHandNotes.trim(),
       manufacturerSpecsSummary: editingReview.manufacturerSpecsSummary.trim(),
@@ -362,15 +367,30 @@ export function AdminDashboard({
 
   const handleSaveMediaForm = async (e: FormEvent) => {
     e.preventDefault();
+    const safeLogo = sanitizeImageSrc(logoUrl);
+    const safeHero = sanitizeImageSrc(heroUrl);
+    const safeBanner = sanitizeImageSrc(bannerUrl);
+    const maxMediaLen = MAX_SITE_MEDIA_DATA_URL_CHARS + 20000;
+    if (
+      (safeLogo.startsWith('data:') && safeLogo.length > maxMediaLen) ||
+      (safeHero.startsWith('data:') && safeHero.length > maxMediaLen) ||
+      (safeBanner.startsWith('data:') && safeBanner.length > maxMediaLen)
+    ) {
+      setErrorMessage(
+        'One of the uploaded site images is too large. Please re-upload it or paste a hosted image URL.',
+      );
+      return;
+    }
+
     setBusy(true);
     setErrorMessage(null);
     try {
       await onSaveMedia({
-        logo: logoUrl.trim(),
-        heroVisual: heroUrl.trim(),
-        editorialBanner: bannerUrl.trim(),
+        logo: safeLogo,
+        heroVisual: safeHero,
+        editorialBanner: safeBanner,
       });
-      setStatusMessage('Published site media URLs live to Firestore.');
+      setStatusMessage('Published site media live to Firestore.');
     } catch (err) {
       setErrorMessage(parseFriendlyError(err));
     } finally {
@@ -573,6 +593,7 @@ export function AdminDashboard({
             aria-selected={activeTab === tab.id}
             onClick={() => {
               setActiveTab(tab.id);
+              if (tab.id === 'analytics') setSelectedAnalyticsSlug(null);
               setErrorMessage(null);
             }}
             className={`min-h-[40px] rounded-lg px-4 py-2 text-xs font-medium transition-colors sm:text-sm ${
@@ -603,7 +624,13 @@ export function AdminDashboard({
         </p>
       )}
 
-      {activeTab === 'analytics' && <AnalyticsPanel />}
+      {activeTab === 'analytics' && (
+        <AnalyticsPanel
+          reviews={reviews}
+          selectedArticleSlug={selectedAnalyticsSlug}
+          onSelectArticle={setSelectedAnalyticsSlug}
+        />
+      )}
 
       {/* TAB 1: POUCHES */}
       {activeTab === 'pouches' && (
@@ -819,58 +846,71 @@ export function AdminDashboard({
                 </div>
               </div>
 
-              <div>
-                <FieldLabel
-                  text="Thumbnail image"
-                  hint="Upload a tin photo (JPG, PNG, or WebP). It's automatically resized to a small thumbnail so it publishes live right away."
-                />
-                <div className="mt-1.5 flex flex-wrap items-center gap-4 rounded-xl border border-[#3B2A20]/12 bg-[#EFEAE0] p-3">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#3B2A20]/15 bg-[#E5DFD3]">
-                    {sanitizeImageSrc(editingPouch.imageUrl) ? (
-                      <img
-                        src={sanitizeImageSrc(editingPouch.imageUrl)}
-                        alt="Thumbnail preview"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <span className="font-mono text-[11px] text-[#5E564D]">No img</span>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#3B2A20]/20 bg-[#F6F3EC] px-3 py-1.5 text-xs font-medium text-[#3B2A20] transition-colors duration-150 hover:bg-[#E5DFD3]">
-                        <Upload className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        <span>
-                          {thumbnailBusy
-                            ? 'Resizing…'
-                            : editingPouch.imageUrl
-                              ? 'Replace image'
-                              : 'Upload image'}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          disabled={thumbnailBusy || busy}
-                          onChange={handleThumbnailUpload}
-                          className="sr-only"
-                        />
-                      </label>
-                      {editingPouch.imageUrl && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingPouch({...editingPouch, imageUrl: ''});
-                            setThumbnailNote(null);
-                          }}
-                          className="inline-flex min-h-[36px] items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#7A3520] hover:bg-[#F6E8E4]"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#5E564D]">
-                      {thumbnailNote ?? 'JPG, PNG, or WebP · automatically resized under 60 KB.'}
-                    </p>
+              <ImageUploadField
+                label="Thumbnail image"
+                hint="Upload a tin photo (.png, .jpg, or .webp). Transparent PNGs keep their transparency."
+                value={editingPouch.imageUrl ?? ''}
+                onChange={(nextValue) =>
+                  setEditingPouch((prev) => (prev ? {...prev, imageUrl: nextValue} : prev))
+                }
+                maxChars={MAX_THUMBNAIL_DATA_URL_CHARS}
+                maxSides={[240, 192, 160]}
+                previewClassName="h-14 w-14"
+                urlPlaceholder="/images/pouches/tin.png or https://..."
+              />
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <FieldLabel
+                    text="Linked Review / Guide"
+                    hint="Optional. Links this comparison table row directly to a published post in Reviews & Guides ('Read review →')."
+                  />
+                  <select
+                    value={editingPouch.linkedReviewSlug ?? ''}
+                    onChange={(e) =>
+                      setEditingPouch({...editingPouch, linkedReviewSlug: e.target.value})
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-2 text-sm"
+                  >
+                    <option value="">None</option>
+                    {reviews.map((r) => (
+                      <option key={r.id} value={r.slug}>
+                        {r.title} ({r.category})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <FieldLabel
+                    text="Ownership / Testing"
+                    hint="Declare honestly whether Chaso personally owned and inspected the tin or researched specs from the label/retailer."
+                  />
+                  <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      aria-pressed={editingPouch.firstHandTested}
+                      onClick={() => setEditingPouch({...editingPouch, firstHandTested: true})}
+                      className={`min-h-[38px] rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                        editingPouch.firstHandTested
+                          ? 'border-[#3B2A20] bg-[#3B2A20] text-[#EFEAE0]'
+                          : 'border-[#3B2A20]/18 bg-[#EFEAE0] text-[#3B2A20] hover:bg-[#E5DFD3]'
+                      }`}
+                    >
+                      Personally owned &amp; tested
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!editingPouch.firstHandTested}
+                      onClick={() => setEditingPouch({...editingPouch, firstHandTested: false})}
+                      className={`min-h-[38px] rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                        !editingPouch.firstHandTested
+                          ? 'border-[#3B2A20] bg-[#3B2A20] text-[#EFEAE0]'
+                          : 'border-[#3B2A20]/18 bg-[#EFEAE0] text-[#3B2A20] hover:bg-[#E5DFD3]'
+                      }`}
+                    >
+                      Specs researched from label
+                    </button>
                   </div>
                 </div>
               </div>
@@ -920,17 +960,6 @@ export function AdminDashboard({
                 <label className="inline-flex items-center gap-2">
                   <input
                     type="checkbox"
-                    checked={editingPouch.firstHandTested}
-                    onChange={(e) =>
-                      setEditingPouch({...editingPouch, firstHandTested: e.target.checked})
-                    }
-                    className="h-4 w-4 accent-[#3B2A20]"
-                  />
-                  <span>Chaso reviewed (first-hand tested checkmark)</span>
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
                     checked={editingPouch.isAffiliate}
                     onChange={(e) =>
                       setEditingPouch({...editingPouch, isAffiliate: e.target.checked})
@@ -976,7 +1005,10 @@ export function AdminDashboard({
                   <p className="mt-0.5 text-xs text-[#5E564D]">
                     {entry.caffeineMg !== null ? `${entry.caffeineMg}mg` : 'mg TBC'} ·{' '}
                     {entry.pouchCount !== null ? `${entry.pouchCount} pouches` : 'count TBC'} ·{' '}
-                    {formatGbp(entry.tinPrice)} · {entry.isAffiliate ? 'Affiliate (Ad)' : 'Independent · No commission'}
+                    {formatGbp(entry.tinPrice)} ·{' '}
+                    {entry.firstHandTested ? 'Personally tested' : 'Specs from label'} ·{' '}
+                    {entry.isAffiliate ? 'Affiliate (Ad)' : 'Independent · No commission'}
+                    {entry.linkedReviewSlug ? ` · Linked: /reviews/${entry.linkedReviewSlug}` : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1065,14 +1097,21 @@ export function AdminDashboard({
                 </div>
                 <div>
                   <FieldLabel
-                    text="Linked pouch"
-                    hint="Attach a pouch from your comparison table to show its quick-specs box alongside the article."
+                    text="Primary Pouch Reviewed"
+                    hint="Pulls the quick-specs box (mg, pouch count, tin price, cost per 100mg, ingredients, verified date) automatically from the pouch record."
                   />
                   <select
                     value={editingReview.linkedPouchId ?? ''}
-                    onChange={(e) =>
-                      setEditingReview({...editingReview, linkedPouchId: e.target.value})
-                    }
+                    onChange={(e) => {
+                      const nextPrimary = e.target.value;
+                      setEditingReview({
+                        ...editingReview,
+                        linkedPouchId: nextPrimary,
+                        comparablePouchIds: (editingReview.comparablePouchIds ?? []).filter(
+                          (id) => id !== nextPrimary,
+                        ),
+                      });
+                    }}
                     className="mt-1.5 w-full rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-2 text-sm"
                   >
                     <option value="">None</option>
@@ -1082,6 +1121,56 @@ export function AdminDashboard({
                       </option>
                     ))}
                   </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <FieldLabel
+                    text="Comparable Alternatives (up to 2 pouches)"
+                    hint="Shown in the 'Compare alternatives' strip at the bottom of the review. Affiliate rows are automatically labelled Ad."
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-2">
+                    {pouches
+                      .filter((p) => p.id !== editingReview.linkedPouchId)
+                      .map((p) => {
+                        const selectedIds = editingReview.comparablePouchIds ?? [];
+                        const isSelected = selectedIds.includes(p.id);
+                        const atLimit = !isSelected && selectedIds.length >= 2;
+                        return (
+                          <label
+                            key={p.id}
+                            className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                              isSelected
+                                ? 'border-[#3B2A20] bg-[#3B2A20] text-[#EFEAE0]'
+                                : atLimit
+                                  ? 'cursor-not-allowed border-[#3B2A20]/10 bg-[#E5DFD3]/50 text-[#5E564D]/60'
+                                  : 'border-[#3B2A20]/18 bg-[#EFEAE0] text-[#3B2A20] hover:bg-[#E5DFD3]'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="sr-only"
+                              disabled={atLimit}
+                              checked={isSelected}
+                              onChange={() => {
+                                const current = editingReview.comparablePouchIds ?? [];
+                                const next = isSelected
+                                  ? current.filter((id) => id !== p.id)
+                                  : current.length < 2
+                                    ? [...current, p.id]
+                                    : current;
+                                setEditingReview({...editingReview, comparablePouchIds: next});
+                              }}
+                            />
+                            <span>
+                              {p.brand} · {p.name}
+                              {p.isAffiliate ? ' (Ad)' : ''}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    {pouches.filter((p) => p.id !== editingReview.linkedPouchId).length === 0 && (
+                      <span className="text-xs text-[#5E564D]">Add more pouches to link alternatives.</span>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <FieldLabel
@@ -1142,21 +1231,20 @@ export function AdminDashboard({
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <FieldLabel
-                    text="Cover image URL"
-                    hint="Paste a public https:// image URL or a path inside /public/images/ (e.g. /images/reviews/its-cola-cover.webp)."
-                  />
-                  <input
-                    type="text"
-                    value={editingReview.coverImageUrl ?? ''}
-                    onChange={(e) =>
-                      setEditingReview({...editingReview, coverImageUrl: e.target.value})
-                    }
-                    placeholder="/images/reviews/its-cola-cover.webp"
-                    className="mt-1.5 w-full rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-2 text-sm placeholder:text-[#5E564D]/60"
-                  />
-                </div>
+                <ImageUploadField
+                  label="Cover image"
+                  hint="Upload a cover image (.png, .jpg, or .webp) — transparency is preserved for PNGs — or paste a hosted URL."
+                  value={editingReview.coverImageUrl ?? ''}
+                  onChange={(nextValue) =>
+                    setEditingReview((prev) =>
+                      prev ? {...prev, coverImageUrl: nextValue} : prev,
+                    )
+                  }
+                  maxChars={MAX_COVER_DATA_URL_CHARS}
+                  maxSides={[800, 640, 480]}
+                  previewClassName="h-16 w-24"
+                  urlPlaceholder="/images/reviews/its-cola-cover.webp"
+                />
                 <div>
                   <FieldLabel
                     text="Video review URL"
@@ -1245,20 +1333,36 @@ export function AdminDashboard({
                     className="mt-1.5 w-full rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-2 text-sm placeholder:text-[#5E564D]/60"
                   />
                 </div>
-                <label className="inline-flex min-h-[40px] items-center gap-2 text-sm text-[#3B2A20]">
-                  <input
-                    type="checkbox"
-                    checked={editingReview.containsAffiliateLinks}
-                    onChange={(e) =>
-                      setEditingReview({
-                        ...editingReview,
-                        containsAffiliateLinks: e.target.checked,
-                      })
-                    }
-                    className="h-4 w-4 accent-[#3B2A20]"
-                  />
-                  <span>Contains affiliate links (show upfront &ldquo;Ad&rdquo; label)</span>
-                </label>
+                <div className="flex flex-col gap-3">
+                  <label className="inline-flex min-h-[28px] items-center gap-2 text-sm text-[#3B2A20]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingReview.isPinned)}
+                      onChange={(e) =>
+                        setEditingReview({
+                          ...editingReview,
+                          isPinned: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 accent-[#3B2A20]"
+                    />
+                    <span>Pinned / Featured (keep above regular reviews)</span>
+                  </label>
+                  <label className="inline-flex min-h-[28px] items-center gap-2 text-sm text-[#3B2A20]">
+                    <input
+                      type="checkbox"
+                      checked={editingReview.containsAffiliateLinks}
+                      onChange={(e) =>
+                        setEditingReview({
+                          ...editingReview,
+                          containsAffiliateLinks: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 accent-[#3B2A20]"
+                    />
+                    <span>Contains affiliate links (show upfront &ldquo;Ad&rdquo; label)</span>
+                  </label>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-3 border-t border-[#3B2A20]/10 pt-4">
@@ -1281,19 +1385,44 @@ export function AdminDashboard({
           )}
 
           <div className="divide-y divide-[#3B2A20]/10 overflow-hidden rounded-2xl border border-[#3B2A20]/10 bg-[#F6F3EC]">
-            {reviews.map((article) => (
+            {[...reviews]
+              .sort((a, b) => {
+                if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+                return (b.publishedAt || '').localeCompare(a.publishedAt || '');
+              })
+              .map((article) => (
               <div
                 key={article.id}
                 className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#3B2A20]">{article.title}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-[#3B2A20]">{article.title}</p>
+                    {article.isPinned && (
+                      <span className="inline-flex items-center gap-1 rounded border border-[#7A5237]/30 bg-[#E5DFD3] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#7A5237]">
+                        <Pin className="h-2.5 w-2.5" strokeWidth={1.5} />
+                        Pinned
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-xs text-[#5E564D]">
-                    {article.category} · Published {article.publishedAt || 'Unset'} ·{' '}
+                    {article.category} · /reviews/{article.slug} · Published {article.publishedAt || 'Unset'} ·{' '}
                     {article.containsAffiliateLinks ? 'Ad disclosure on' : 'Independent'}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAnalyticsSlug(article.slug);
+                      setActiveTab('analytics');
+                      setErrorMessage(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-1.5 text-xs font-medium text-[#3B2A20] hover:bg-[#E5DFD3]"
+                  >
+                    <BarChart2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Analytics</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenReviewForm(article)}
@@ -1321,51 +1450,44 @@ export function AdminDashboard({
       {activeTab === 'media' && (
         <form
           onSubmit={handleSaveMediaForm}
-          className="mt-6 space-y-4 rounded-2xl border border-[#3B2A20]/10 bg-[#F6F3EC] p-6"
+          className="mt-6 space-y-5 rounded-2xl border border-[#3B2A20]/10 bg-[#F6F3EC] p-6"
         >
           <p className="text-xs leading-relaxed text-[#5E564D]">
-            Paste hosted image URLs (<code className="font-mono">https://...</code>) or static paths inside <code className="font-mono">/public/images/...</code> so they load cleanly for all visitors without exceeding Firestore document limits.
+            Upload <code className="font-mono">.png</code>, <code className="font-mono">.jpg</code>, or <code className="font-mono">.webp</code> assets directly (PNG transparency is preserved) or paste a hosted <code className="font-mono">https://</code> / <code className="font-mono">/images/...</code> URL.
           </p>
 
-          <div>
-            <FieldLabel
-              text="Logo image URL / path"
-              hint="Square PNG, WebP, or SVG used in the top navigation bar and footer."
-            />
-            <input
-              type="text"
-              value={logoUrl}
-              onChange={(e) => setLogoUrl(e.target.value)}
-              placeholder="/assets/aistudio/image3__1__3ab1d05a.png"
-              className="mt-1.5 w-full rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-2 text-sm placeholder:text-[#5E564D]/60"
-            />
-          </div>
-          <div>
-            <FieldLabel
-              text="Hero visual URL / path"
-              hint="Landscape 4:3 or 16:9 tin/desk photograph. Leave blank to keep the Chaso reference tin graphic."
-            />
-            <input
-              type="text"
-              value={heroUrl}
-              onChange={(e) => setHeroUrl(e.target.value)}
-              placeholder="Leave blank to show the Chaso reference tin visual"
-              className="mt-1.5 w-full rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-2 text-sm placeholder:text-[#5E564D]/60"
-            />
-          </div>
-          <div>
-            <FieldLabel
-              text="Methodology panel image URL / path"
-              hint="Optional photo replacing the cost-per-100mg bar chart in the 'How Chaso compares pouches' section."
-            />
-            <input
-              type="text"
-              value={bannerUrl}
-              onChange={(e) => setBannerUrl(e.target.value)}
-              placeholder="Leave blank to show the cost-per-100mg comparison chart"
-              className="mt-1.5 w-full rounded-lg border border-[#3B2A20]/18 bg-[#EFEAE0] px-3 py-2 text-sm placeholder:text-[#5E564D]/60"
-            />
-          </div>
+          <ImageUploadField
+            label="Logo image"
+            hint="Square PNG or WebP used in the top navigation bar and footer. Transparency is preserved."
+            value={logoUrl}
+            onChange={setLogoUrl}
+            maxChars={MAX_SITE_MEDIA_DATA_URL_CHARS}
+            maxSides={[320, 240]}
+            previewClassName="h-16 w-16"
+            urlPlaceholder="/assets/aistudio/image3__1__3ab1d05a.png"
+          />
+
+          <ImageUploadField
+            label="Hero visual"
+            hint="Landscape 4:3 or 16:9 tin/desk photograph or transparent PNG. Leave empty to keep the Chaso reference tin graphic."
+            value={heroUrl}
+            onChange={setHeroUrl}
+            maxChars={MAX_SITE_MEDIA_DATA_URL_CHARS}
+            maxSides={[900, 720, 560]}
+            previewClassName="h-16 w-24"
+            urlPlaceholder="Leave blank to show the Chaso reference tin visual"
+          />
+
+          <ImageUploadField
+            label="Methodology panel image"
+            hint="Optional photo replacing the cost-per-100mg bar chart in the 'How Chaso compares pouches' section."
+            value={bannerUrl}
+            onChange={setBannerUrl}
+            maxChars={MAX_SITE_MEDIA_DATA_URL_CHARS}
+            maxSides={[900, 720, 560]}
+            previewClassName="h-16 w-24"
+            urlPlaceholder="Leave blank to show the cost-per-100mg comparison chart"
+          />
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#3B2A20]/10 pt-4">
             <button
@@ -1385,7 +1507,7 @@ export function AdminDashboard({
               disabled={busy}
               className="min-h-[40px] rounded-lg bg-[#3B2A20] px-5 py-2 text-xs font-medium text-[#EFEAE0] hover:bg-[#4F392C] disabled:opacity-50"
             >
-              {busy ? 'Saving…' : 'Publish media URLs live'}
+              {busy ? 'Saving…' : 'Publish media live'}
             </button>
           </div>
         </form>
