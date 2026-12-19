@@ -314,6 +314,10 @@ export function ReviewReader({
           {article.title}
         </h1>
 
+        <p className="mt-3 text-xs font-medium text-[#5E564D]">
+          Tested by <span className="text-[#3B2A20]">Taggy</span> · Chaso · Bought out of pocket
+        </p>
+
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#5E564D]">
           {article.summary}
         </p>

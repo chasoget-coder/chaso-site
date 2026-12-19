@@ -94,6 +94,12 @@ export function PouchThumbnailSlot({
   );
 }
 
+const HERO_EXAMPLE_TINS = [
+  {id: 'light', label: '15 × 40 mg', price: 4.99, count: 15, mg: 40},
+  {id: 'standard', label: '20 × 50 mg', price: 5.99, count: 20, mg: 50},
+  {id: 'strong', label: '20 × 75 mg', price: 6.49, count: 20, mg: 75},
+] as const;
+
 export function HeroVisualSlot({
   src,
   onOpenAdmin,
@@ -102,6 +108,7 @@ export function HeroVisualSlot({
   onOpenAdmin: () => void;
 }) {
   const [failed, setFailed] = useState(false);
+  const [exampleId, setExampleId] = useState<(typeof HERO_EXAMPLE_TINS)[number]['id']>('standard');
   const safeSrc = sanitizeImageSrc(src);
 
   if (safeSrc && !failed) {
@@ -126,66 +133,89 @@ export function HeroVisualSlot({
     );
   }
 
+  const active = HERO_EXAMPLE_TINS.find((t) => t.id === exampleId) ?? HERO_EXAMPLE_TINS[1];
+  const totalMg = active.count * active.mg;
+  const costPer100 = (active.price / totalMg) * 100;
+
   return (
-    <div className="group relative flex h-full min-h-[320px] lg:min-h-[400px] flex-col justify-between overflow-hidden rounded-2xl border border-[#3B2A20]/10 bg-[#E5DFD3] p-6 sm:p-8">
-      <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_24%_22%,rgba(246,243,236,0.65),transparent_58%)]"
-        aria-hidden="true"
-      />
+    <div className="group relative flex h-full flex-col justify-between rounded-2xl border border-[#3B2A20]/12 bg-[#F6F3EC] p-6 sm:p-8">
+      <div>
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-xs font-medium text-[#5E564D]">How Chaso prices a tin</p>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs text-[#5E564D]">Example</span>
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="hidden items-center gap-1.5 rounded-lg border border-[#3B2A20]/15 bg-[#EFEAE0] px-2.5 py-1 text-xs font-medium text-[#3B2A20] opacity-0 transition-opacity duration-150 sm:inline-flex group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-[#E5DFD3] whitespace-nowrap shrink-0"
+            >
+              <ImageIcon className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Assign image</span>
+            </button>
+          </div>
+        </div>
 
-      <div className="relative flex items-center justify-between gap-4">
-        <p className="font-mono text-xs text-[#5E564D]">Reference calculation · 1,000 mg tin</p>
-        <button
-          type="button"
-          onClick={onOpenAdmin}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#3B2A20]/15 bg-[#F6F3EC] px-3 py-1.5 text-xs font-medium text-[#3B2A20] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-[#EFEAE0] whitespace-nowrap shrink-0"
-        >
-          <ImageIcon className="h-4 w-4" strokeWidth={1.5} />
-          <span>Assign image</span>
-        </button>
-      </div>
+        {/* Focal cost-per-100mg metric */}
+        <div className="mt-5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <span className="font-mono text-[clamp(2.25rem,4vw,3rem)] font-semibold leading-none tracking-[-0.03em] tabular-nums text-[#3B2A20]">
+            £{costPer100.toFixed(2)}
+          </span>
+          <span className="text-sm text-[#5E564D]">per 100 mg caffeine</span>
+        </div>
 
-      {/* Tactile Chaso tin + unit economics slip */}
-      <div className="relative my-6 flex flex-col items-center justify-center gap-6 sm:flex-row sm:gap-8">
+        {/* Quiet preset switcher */}
         <div
-          className="relative flex h-44 w-44 shrink-0 items-center justify-center rounded-full border border-[#3B2A20]/18 bg-[#D9D2C7] shadow-[0_18px_34px_-14px_rgba(59,42,32,0.28),inset_0_1px_1px_rgba(255,255,255,0.55)]"
-          aria-hidden="true"
+          role="group"
+          aria-label="Example tin sizes"
+          className="mt-5 inline-flex flex-wrap gap-1 rounded-xl border border-[#3B2A20]/10 bg-[#EFEAE0] p-1"
         >
-          <div className="flex h-36 w-36 items-center justify-center rounded-full border border-[#3B2A20]/15 bg-[#3B2A20] shadow-[inset_0_2px_4px_rgba(255,255,255,0.08)]">
-            <div className="flex h-28 w-28 flex-col items-center justify-center rounded-full border border-[#D4A862]/35 bg-[#EFEAE0] px-3 text-center">
-              <ChasoSvgMark className="h-7 w-7" />
-              <span className="mt-1.5 font-mono text-xs font-medium tabular-nums text-[#3B2A20]">
-                50 mg
-              </span>
-              <span className="text-xs text-[#5E564D]">20 pouches</span>
-            </div>
-          </div>
+          {HERO_EXAMPLE_TINS.map((preset) => {
+            const isSelected = preset.id === active.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setExampleId(preset.id)}
+                className={`min-h-[32px] rounded-lg px-3 py-1 font-mono text-xs tabular-nums transition-colors ${
+                  isSelected
+                    ? 'bg-[#3B2A20] text-[#EFEAE0]'
+                    : 'text-[#5E564D] hover:bg-[#E5DFD3] hover:text-[#3B2A20]'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="w-full max-w-[220px] rounded-xl border border-[#3B2A20]/10 bg-[#F6F3EC] p-4 shadow-[0_10px_24px_-12px_rgba(59,42,32,0.12)]">
-          <div className="flex items-baseline justify-between border-b border-[#3B2A20]/10 pb-2">
-            <span className="text-xs text-[#5E564D]">Tin price</span>
-            <span className="font-mono text-sm font-medium tabular-nums text-[#3B2A20]">
-              £5.99
-            </span>
+        {/* Clean hairline spec ledger */}
+        <dl className="mt-6 divide-y divide-[#3B2A20]/10 border-t border-[#3B2A20]/10 text-sm">
+          <div className="flex items-baseline justify-between py-2.5">
+            <dt className="text-[#5E564D]">Tin price</dt>
+            <dd className="font-mono font-medium tabular-nums text-[#3B2A20]">
+              £{active.price.toFixed(2)}
+            </dd>
           </div>
-          <div className="flex items-baseline justify-between border-b border-[#3B2A20]/10 py-2">
-            <span className="text-xs text-[#5E564D]">Total caffeine</span>
-            <span className="font-mono text-sm font-medium tabular-nums text-[#3B2A20]">
-              1,000 mg
-            </span>
+          <div className="flex items-baseline justify-between py-2.5">
+            <dt className="text-[#5E564D]">Pouches per tin</dt>
+            <dd className="font-mono tabular-nums text-[#3B2A20]">{active.count}</dd>
           </div>
-          <div className="flex items-baseline justify-between pt-2">
-            <span className="text-xs font-medium text-[#3B2A20]">Cost per 100 mg</span>
-            <span className="font-mono text-base font-semibold tabular-nums text-[#7A5237]">
-              £0.60
-            </span>
+          <div className="flex items-baseline justify-between py-2.5">
+            <dt className="text-[#5E564D]">Caffeine per pouch</dt>
+            <dd className="font-mono tabular-nums text-[#3B2A20]">{active.mg} mg</dd>
           </div>
-        </div>
+          <div className="flex items-baseline justify-between py-2.5">
+            <dt className="text-[#5E564D]">Total caffeine in tin</dt>
+            <dd className="font-mono font-medium tabular-nums text-[#7A5237]">
+              {totalMg.toLocaleString('en-GB')} mg
+            </dd>
+          </div>
+        </dl>
       </div>
 
-      <div className="relative flex flex-wrap items-center justify-between gap-2 border-t border-[#3B2A20]/10 pt-4 text-xs text-[#5E564D]">
-        <span>Standardised UK metric: GBP per 100mg caffeine</span>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#3B2A20]/10 pt-3.5 text-xs text-[#5E564D]">
+        <span className="font-mono">(price ÷ total mg) × 100</span>
         <span className="font-mono tabular-nums">0 g sugar · 0 mg nicotine</span>
       </div>
     </div>

@@ -64,6 +64,19 @@ export function HowItWorksSection({
           <EditorialBannerSlot src={editorialBannerSrc} onOpenAdmin={onOpenAdmin} />
         </div>
       </div>
+
+      {/* Who runs Chaso */}
+      <aside className="mt-10 rounded-2xl border border-[#3B2A20]/10 bg-[#F6F3EC] p-6 sm:p-7">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+          <h3 className="text-base font-semibold tracking-[-0.01em] text-[#3B2A20]">
+            Who runs Chaso
+          </h3>
+          <span className="font-mono text-xs text-[#7A5237]">Independent · UK</span>
+        </div>
+        <p className="mt-3 max-w-3xl text-sm leading-[1.7] text-[#5E564D]">
+          Chaso is run independently by Taggy—a 22-year-old UK biology student and intern buying caffeine pouch tins out of pocket to log exact label specs, real prices, and straight-talking tasting notes. No sponsored scores, no copied brand blurbs, and no health claims—just a closer look at what’s actually printed on the back of the tin, what it costs per 100mg, and how it tastes under the lip.
+        </p>
+      </aside>
     </section>
   );
 }
